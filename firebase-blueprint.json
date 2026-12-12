@@ -1,0 +1,249 @@
+{
+  "entities": {
+    "ApprovedEmail": {
+      "title": "ApprovedEmail",
+      "description": "Daftar email yang disetujui pihak sekolah beserta peran resmi TEACHER atau STUDENT.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["TEACHER", "STUDENT"] },
+        "schoolId": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "displayName": { "type": "string" },
+        "classIds": { "type": "array" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["email", "role", "schoolId", "active"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Profil pengguna terautentikasi pada koleksi users/{uid} dengan peran TEACHER atau STUDENT dan status persetujuan sekolah.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["TEACHER", "STUDENT"] },
+        "schoolId": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "studentNumber": { "type": "string" },
+        "teacherNumber": { "type": "string" },
+        "classIds": { "type": "array" },
+        "isApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "schoolId", "isApproved", "createdAt", "updatedAt"]
+    },
+    "ClassRoom": {
+      "title": "ClassRoom",
+      "description": "Kelas Biologi SMA Fase E yang dikelola guru.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "name": { "type": "string" },
+        "gradeLevel": { "type": "string" },
+        "fase": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "subject": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "studentCount": { "type": "integer" },
+        "studentUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "name", "teacherId", "studentUids", "createdAt", "updatedAt"]
+    },
+    "StudyGroup": {
+      "title": "StudyGroup",
+      "description": "Kelompok belajar PBL di dalam satu kelas.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "name": { "type": "string" },
+        "topicFocus": { "type": "string" },
+        "memberIds": { "type": "array" },
+        "memberNames": { "type": "array" },
+        "leaderId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "teacherId", "name", "memberIds"]
+    },
+    "Module": {
+      "title": "Module",
+      "description": "Metadata modul E-Modul Parijoto dan path PDF berizin pada Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "pdfStoragePath": { "type": "string" },
+        "sourceDocumentTitle": { "type": "string" },
+        "authorCredit": { "type": "string" },
+        "copyrightNotice": { "type": "string" },
+        "writtenPermission": { "type": "boolean" },
+        "allowedUids": { "type": "array" }
+      },
+      "required": ["schoolId", "title", "allowedUids"]
+    },
+    "PBLProgress": {
+      "title": "PBLProgress",
+      "description": "Progres lima fase PBL setiap murid pada modul Parijoto.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "classId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "currentPhase": { "type": "string", "enum": ["ORIENTATION", "ORGANIZATION", "INVESTIGATION", "PRESENTATION", "EVALUATION"] },
+        "phaseStatuses": { "type": "object" },
+        "completionPercent": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "teacherId", "classId", "moduleId", "currentPhase", "phaseStatuses", "completionPercent", "createdAt", "updatedAt"]
+    },
+    "ActivitySubmission": {
+      "title": "ActivitySubmission",
+      "description": "Bukti pengumpulan aktivitas PBL termasuk argumentasi CER dan proyek digital.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "groupId": { "type": "string" },
+        "classId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "phaseType": { "type": "string" },
+        "activityId": { "type": "string" },
+        "title": { "type": "string" },
+        "contentSummary": { "type": "string" },
+        "evidenceStoragePath": { "type": "string" },
+        "claimText": { "type": "string" },
+        "evidenceText": { "type": "string" },
+        "reasoningText": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "NEEDS_REVISION", "GRADED"] },
+        "teacherFeedback": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "teacherId", "classId", "moduleId", "phaseType", "activityId", "title", "contentSummary", "status", "createdAt", "updatedAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Struktur asesmen Pre-Test, Latihan Aktivitas 1 & 2, dan Post-Test tanpa kunci jawaban.",
+      "type": "object",
+      "properties": {
+        "moduleId": { "type": "string" },
+        "title": { "type": "string" },
+        "type": { "type": "string", "enum": ["PRE_TEST", "ACTIVITY_1_PRACTICE", "ACTIVITY_2_PRACTICE", "POST_TEST"] },
+        "multipleChoiceCount": { "type": "integer" },
+        "essayCount": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "allowedUids": { "type": "array" }
+      },
+      "required": ["moduleId", "title", "type", "allowedUids"]
+    },
+    "AssessmentAttempt": {
+      "title": "AssessmentAttempt",
+      "description": "Jawaban murid untuk asesmen; skor dinilai oleh guru/server.",
+      "type": "object",
+      "properties": {
+        "assessmentId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "classId": { "type": "string" },
+        "answers": { "type": "object" },
+        "mcAutoScore": { "type": "integer" },
+        "essayScore": { "type": "integer" },
+        "totalScore": { "type": "integer" },
+        "status": { "type": "string", "enum": ["SUBMITTED", "GRADED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assessmentId", "studentId", "teacherId", "classId", "status", "createdAt", "updatedAt"]
+    },
+    "StudentReflection": {
+      "title": "StudentReflection",
+      "description": "Sintesis kelompok, refleksi individu, dan komitmen aksi nyata pada Fase 5 PBL.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "classId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "synthesisSummary": { "type": "string" },
+        "personalReflection": { "type": "string" },
+        "realActionCommitment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "teacherId", "classId", "moduleId", "synthesisSummary", "personalReflection", "realActionCommitment", "createdAt", "updatedAt"]
+    },
+    "Grade": {
+      "title": "Grade",
+      "description": "Rekapitulasi nilai asesmen, keterampilan, sikap, dan proyek murid.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "classId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "finalNumericGrade": { "type": "number" },
+        "predicate": { "type": "string" },
+        "teacherNote": { "type": "string" }
+      },
+      "required": ["studentId", "teacherId", "classId", "moduleId"]
+    }
+  },
+  "firestore": {
+    "/approved_emails/{emailKey}": {
+      "schema": { "$ref": "#/entities/ApprovedEmail" },
+      "description": "Daftar putih email sekolah yang menentukan peran resmi TEACHER atau STUDENT."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Profil akun guru atau murid yang terverifikasi."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassRoom" },
+      "description": "Data kelas Biologi Fase E."
+    },
+    "/classes/{classId}/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/StudyGroup" },
+      "description": "Kelompok belajar PBL di kelas."
+    },
+    "/modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/Module" },
+      "description": "Metadata modul E-Modul Parijoto dan atribusi sumber."
+    },
+    "/pbl_progress/{progressId}": {
+      "schema": { "$ref": "#/entities/PBLProgress" },
+      "description": "Progres lima fase PBL setiap murid."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/ActivitySubmission" },
+      "description": "Bukti aktivitas PBL, CER, dan proyek kampanye digital."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Daftar asesmen tanpa kunci jawaban."
+    },
+    "/assessment_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/AssessmentAttempt" },
+      "description": "Jawaban asesmen murid."
+    },
+    "/reflections/{reflectionId}": {
+      "schema": { "$ref": "#/entities/StudentReflection" },
+      "description": "Refleksi individu dan komitmen aksi nyata murid."
+    },
+    "/grades/{gradeId}": {
+      "schema": { "$ref": "#/entities/Grade" },
+      "description": "Rekap nilai resmi dari guru."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "E-Modul Parijoto",
+  "description": "Aplikasi pembelajaran Biologi SMA Kelas X Fase E tentang Keanekaragaman Hayati dan Etnosains Parijoto berbasis Problem Based Learning (PBL).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

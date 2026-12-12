@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">E-Modul Parijoto</string>
+    <string name="module_subject_subtitle">Biologi SMA Kelas X Fase E • Problem Based Learning</string>
+    <string name="login_google_cta">Masuk dengan Google</string>
+    <string name="error_generic_loading">Gagal memuat data pembelajaran.</string>
+    <string name="demo_data_label">DATA DEMONSTRASI</string>
+</resources>
