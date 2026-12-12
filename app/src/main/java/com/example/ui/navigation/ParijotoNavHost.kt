@@ -55,7 +55,14 @@ import com.example.ui.auth.AccessDeniedScreen
 import com.example.ui.auth.AuthViewModel
 import com.example.ui.auth.LoginScreen
 import com.example.ui.auth.SplashScreen
-import com.example.ui.classroom.ClassScreen
+import com.example.ui.classroom.ClassDetailScreen
+import com.example.ui.classroom.ClassListScreen
+import com.example.ui.classroom.CreateClassScreen
+import com.example.ui.classroom.GroupDetailScreen
+import com.example.ui.classroom.GroupManagementScreen
+import com.example.ui.classroom.GroupTaskScreen
+import com.example.ui.classroom.JoinClassScreen
+import com.example.ui.classroom.StudentRosterScreen
 import com.example.ui.common.ErrorState
 import com.example.ui.common.SecondaryButton
 import com.example.ui.dashboard.StudentDashboardScreen
@@ -124,7 +131,6 @@ fun ParijotoAppRoot(
         }
         is AuthSessionState.Authenticated -> {
             val user = state.user
-            // Key by user.id so switching accounts tears down and recreates navigation & ViewModels cleanly
             key(user.id) {
                 AuthenticatedAppShell(
                     user = user,
@@ -161,12 +167,26 @@ private fun AuthenticatedAppShell(
     )
 
     val isDetailScreen = currentDest?.hasRoute<AppRoute.PdfViewerPlaceholder>() == true ||
-        currentDest?.hasRoute<AppRoute.InteractiveMaterialPlaceholder>() == true
+        currentDest?.hasRoute<AppRoute.InteractiveMaterialPlaceholder>() == true ||
+        currentDest?.hasRoute<AppRoute.CreateClass>() == true ||
+        currentDest?.hasRoute<AppRoute.JoinClass>() == true ||
+        currentDest?.hasRoute<AppRoute.ClassDetail>() == true ||
+        currentDest?.hasRoute<AppRoute.StudentRoster>() == true ||
+        currentDest?.hasRoute<AppRoute.GroupManagement>() == true ||
+        currentDest?.hasRoute<AppRoute.GroupDetail>() == true ||
+        currentDest?.hasRoute<AppRoute.GroupTask>() == true
 
     val topBarTitle = when {
         currentDest?.hasRoute<AppRoute.TeacherDashboard>() == true -> "Dashboard Guru • Parijoto"
         currentDest?.hasRoute<AppRoute.StudentDashboard>() == true -> "Dashboard Murid • Parijoto"
-        currentDest?.hasRoute<AppRoute.ClassList>() == true -> "Kelas & Kelompok"
+        currentDest?.hasRoute<AppRoute.ClassList>() == true -> "Daftar Kelas Biologi"
+        currentDest?.hasRoute<AppRoute.CreateClass>() == true -> "Buat Kelas Baru"
+        currentDest?.hasRoute<AppRoute.JoinClass>() == true -> "Gabung Kelas"
+        currentDest?.hasRoute<AppRoute.ClassDetail>() == true -> "Detail Kelas"
+        currentDest?.hasRoute<AppRoute.StudentRoster>() == true -> "Daftar Murid Kelas"
+        currentDest?.hasRoute<AppRoute.GroupManagement>() == true -> "Kelompok Belajar"
+        currentDest?.hasRoute<AppRoute.GroupDetail>() == true -> "Detail Kelompok"
+        currentDest?.hasRoute<AppRoute.GroupTask>() == true -> "Aktivitas Kelompok"
         currentDest?.hasRoute<AppRoute.ModuleHome>() == true -> "E-Modul Parijoto"
         currentDest?.hasRoute<AppRoute.PdfViewerPlaceholder>() == true -> "PDF Modul Berizin"
         currentDest?.hasRoute<AppRoute.InteractiveMaterialPlaceholder>() == true -> "Materi Interaktif"
@@ -278,7 +298,89 @@ private fun AuthenticatedAppShell(
                             )
                         }
                         composable<AppRoute.ClassList> {
-                            ClassScreen(user = user)
+                            ClassListScreen(
+                                user = user,
+                                onCreateClassClick = { navController.navigate(AppRoute.CreateClass) },
+                                onJoinClassClick = { navController.navigate(AppRoute.JoinClass) },
+                                onOpenClassDetail = { classId ->
+                                    navController.navigate(AppRoute.ClassDetail(classId))
+                                }
+                            )
+                        }
+                        composable<AppRoute.CreateClass> {
+                            CreateClassScreen(
+                                user = user,
+                                onClassCreated = { classId ->
+                                    navController.navigate(AppRoute.ClassDetail(classId)) {
+                                        popUpTo(AppRoute.CreateClass) { inclusive = true }
+                                    }
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable<AppRoute.JoinClass> {
+                            JoinClassScreen(
+                                user = user,
+                                onJoinedClass = { classId ->
+                                    navController.navigate(AppRoute.ClassDetail(classId)) {
+                                        popUpTo(AppRoute.JoinClass) { inclusive = true }
+                                    }
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable<AppRoute.ClassDetail> { entry ->
+                            val route = entry.toRoute<AppRoute.ClassDetail>()
+                            ClassDetailScreen(
+                                user = user,
+                                classId = route.classId,
+                                onOpenStudentRoster = { cId ->
+                                    navController.navigate(AppRoute.StudentRoster(cId))
+                                },
+                                onOpenGroupManagement = { cId ->
+                                    navController.navigate(AppRoute.GroupManagement(cId))
+                                },
+                                onOpenGroupDetail = { cId, gId ->
+                                    navController.navigate(AppRoute.GroupDetail(cId, gId))
+                                }
+                            )
+                        }
+                        composable<AppRoute.StudentRoster> { entry ->
+                            val route = entry.toRoute<AppRoute.StudentRoster>()
+                            StudentRosterScreen(
+                                user = user,
+                                classId = route.classId,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable<AppRoute.GroupManagement> { entry ->
+                            val route = entry.toRoute<AppRoute.GroupManagement>()
+                            GroupManagementScreen(
+                                user = user,
+                                classId = route.classId,
+                                onOpenGroupDetail = { cId, gId ->
+                                    navController.navigate(AppRoute.GroupDetail(cId, gId))
+                                }
+                            )
+                        }
+                        composable<AppRoute.GroupDetail> { entry ->
+                            val route = entry.toRoute<AppRoute.GroupDetail>()
+                            GroupDetailScreen(
+                                user = user,
+                                classId = route.classId,
+                                groupId = route.groupId,
+                                onOpenGroupTasks = { cId, gId ->
+                                    navController.navigate(AppRoute.GroupTask(cId, gId))
+                                }
+                            )
+                        }
+                        composable<AppRoute.GroupTask> { entry ->
+                            val route = entry.toRoute<AppRoute.GroupTask>()
+                            GroupTaskScreen(
+                                user = user,
+                                classId = route.classId,
+                                groupId = route.groupId
+                            )
                         }
                         composable<AppRoute.ModuleHome> {
                             ModuleHomeScreen(
@@ -293,17 +395,30 @@ private fun AuthenticatedAppShell(
                         }
                         composable<AppRoute.PdfViewerPlaceholder> { entry ->
                             val route = entry.toRoute<AppRoute.PdfViewerPlaceholder>()
-                            PdfViewerScreen(storagePath = route.storagePath)
+                            PdfViewerScreen(
+                                user = user,
+                                storagePath = route.storagePath,
+                                onOpenInteractiveMaterial = { chapterId ->
+                                    navController.navigate(AppRoute.InteractiveMaterialPlaceholder(chapterId))
+                                }
+                            )
                         }
                         composable<AppRoute.InteractiveMaterialPlaceholder> { entry ->
                             val route = entry.toRoute<AppRoute.InteractiveMaterialPlaceholder>()
                             InteractiveMaterialScreen(
+                                user = user,
                                 initialUnitId = route.unitId,
-                                onContinueToPbl = { navController.navigate(AppRoute.PblLearningFlow) }
+                                onContinueToPbl = { navController.navigate(AppRoute.PblLearningFlow) },
+                                onContinueToAssessment = { navController.navigate(AppRoute.AssessmentHome) }
                             )
                         }
                         composable<AppRoute.PblLearningFlow> {
-                            PblLearningFlowScreen(user = user)
+                            PblLearningFlowScreen(
+                                user = user,
+                                onOpenRelatedMaterial = { chapterId ->
+                                    navController.navigate(AppRoute.InteractiveMaterialPlaceholder(chapterId))
+                                }
+                            )
                         }
                         composable<AppRoute.AssessmentHome> {
                             AssessmentHomeScreen(user = user)

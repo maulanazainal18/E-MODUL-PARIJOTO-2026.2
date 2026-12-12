@@ -12,6 +12,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidClassCodeId(code) {
+      return code is string && code.size() >= 5 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -30,11 +34,20 @@ service cloud.firestore {
              request.auth.token.email_verified == true;
     }
 
-    function isApprovedTeacher() {
+    function isApprovedUser() {
       return isSignedIn() &&
              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'TEACHER' &&
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isApproved == true;
+    }
+
+    function isApprovedTeacher() {
+      return isApprovedUser() &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'TEACHER';
+    }
+
+    function isApprovedStudent() {
+      return isApprovedUser() &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'STUDENT';
     }
 
     // --- VALIDATION HELPERS ---
@@ -55,14 +68,34 @@ service cloud.firestore {
     function isValidClassRoom(data) {
       return data.schoolId is string && data.schoolId.size() >= 1 && data.schoolId.size() <= 128 &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             data.classCode is string && isValidClassCodeId(data.classCode) &&
+             data.isActive is bool &&
              data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
              (!('teacherName' in data) || (data.teacherName is string && data.teacherName.size() <= 100)) &&
              (!('gradeLevel' in data) || (data.gradeLevel is string && data.gradeLevel.size() <= 40)) &&
              (!('fase' in data) || (data.fase is string && data.fase.size() <= 30)) &&
              (!('subject' in data) || (data.subject is string && data.subject.size() <= 60)) &&
              (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 30)) &&
-             (!('studentCount' in data) || (data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 200)) &&
+             data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 200 &&
              data.studentUids is list && data.studentUids.size() <= 200;
+    }
+
+    function isValidClassCode(data) {
+      return data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.schoolId is string && data.schoolId.size() >= 1 && data.schoolId.size() <= 128 &&
+             data.isActive is bool;
+    }
+
+    function isValidClassMember(data) {
+      return data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             (!('studentNumber' in data) || data.studentNumber == null || (data.studentNumber is string && data.studentNumber.size() <= 50)) &&
+             data.role in ['STUDENT', 'TEACHER'];
     }
 
     function isValidStudyGroup(data) {
@@ -72,7 +105,39 @@ service cloud.firestore {
              (!('topicFocus' in data) || (data.topicFocus is string && data.topicFocus.size() <= 240)) &&
              data.memberIds is list && data.memberIds.size() <= 20 &&
              (!('memberNames' in data) || (data.memberNames is list && data.memberNames.size() <= 20)) &&
-             (!('leaderId' in data) || (data.leaderId is string && data.leaderId.size() <= 128));
+             (!('leaderId' in data) || (data.leaderId is string && data.leaderId.size() <= 128)) &&
+             (!('leaderName' in data) || (data.leaderName is string && data.leaderName.size() <= 100));
+    }
+
+    function isValidGroupTask(data) {
+      return data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             data.groupId is string && data.groupId.size() >= 1 && data.groupId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+             (!('assignedMemberId' in data) || (data.assignedMemberId is string && data.assignedMemberId.size() <= 128)) &&
+             (!('assignedMemberName' in data) || (data.assignedMemberName is string && data.assignedMemberName.size() <= 100)) &&
+             data.memberIds is list && data.memberIds.size() <= 20 &&
+             data.status in ['TODO', 'IN_PROGRESS', 'COMPLETED'];
+    }
+
+    function isValidModuleReadingProgress(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('classId' in data) || (data.classId is string && data.classId.size() <= 128)) &&
+             data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 128 &&
+             data.completedChapterIds is list && data.completedChapterIds.size() <= 30 &&
+             data.lastChapterId is string && data.lastChapterId.size() >= 1 && data.lastChapterId.size() <= 128 &&
+             data.lastPdfPage is int && data.lastPdfPage >= 0 && data.lastPdfPage <= 5000 &&
+             data.totalPdfPages is int && data.totalPdfPages >= 0 && data.totalPdfPages <= 5000;
+    }
+
+    function isValidPblConfig(data) {
+      return data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 128 &&
+             data.prerequisiteMode in ['REQUIRE_TEACHER_APPROVAL', 'REQUIRE_SUBMISSION'] &&
+             data.activePhase3DatasetId in ['elkm_aktivitas_2', 'evaluasi_validasi_guru'] &&
+             data.evaluationDatasetValidated is bool;
     }
 
     function isValidPblProgress(data) {
@@ -80,9 +145,26 @@ service cloud.firestore {
              data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
              data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
              data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 128 &&
+             (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120)) &&
+             (!('groupId' in data) || (data.groupId is string && data.groupId.size() <= 128)) &&
+             (!('groupName' in data) || (data.groupName is string && data.groupName.size() <= 120)) &&
              data.currentPhase in ['ORIENTATION', 'ORGANIZATION', 'INVESTIGATION', 'PRESENTATION', 'EVALUATION'] &&
              data.phaseStatuses is map &&
-             data.completionPercent is int && data.completionPercent >= 0 && data.completionPercent <= 100;
+             data.phaseStatuses.size() <= 10 &&
+             data.completionPercent is int && data.completionPercent >= 0 && data.completionPercent <= 100 &&
+             (!('teacherComment' in data) || (data.teacherComment is string && data.teacherComment.size() <= 2000));
+    }
+
+    function studentPhaseNotSelfApproved(oldMap, newMap, key) {
+      return !(key in newMap) || newMap[key] != 'APPROVED' || (key in oldMap && oldMap[key] == 'APPROVED');
+    }
+
+    function studentDoesNotSelfApprove(oldMap, newMap) {
+      return studentPhaseNotSelfApproved(oldMap, newMap, 'ORIENTATION') &&
+             studentPhaseNotSelfApproved(oldMap, newMap, 'ORGANIZATION') &&
+             studentPhaseNotSelfApproved(oldMap, newMap, 'INVESTIGATION') &&
+             studentPhaseNotSelfApproved(oldMap, newMap, 'PRESENTATION') &&
+             studentPhaseNotSelfApproved(oldMap, newMap, 'EVALUATION');
     }
 
     function isValidSubmission(data) {
@@ -99,6 +181,12 @@ service cloud.firestore {
              (!('claimText' in data) || (data.claimText is string && data.claimText.size() <= 2000)) &&
              (!('evidenceText' in data) || (data.evidenceText is string && data.evidenceText.size() <= 2000)) &&
              (!('reasoningText' in data) || (data.reasoningText is string && data.reasoningText.size() <= 2000)) &&
+             (!('presentationLink' in data) || (data.presentationLink is string && data.presentationLink.size() <= 500)) &&
+             (!('datasetId' in data) || (data.datasetId is string && data.datasetId.size() <= 100)) &&
+             (!('datasetSourceSection' in data) || (data.datasetSourceSection is string && data.datasetSourceSection.size() <= 200)) &&
+             (!('datasetSourcePage' in data) || (data.datasetSourcePage is string && data.datasetSourcePage.size() <= 100)) &&
+             (!('workDurationSeconds' in data) || (data.workDurationSeconds is int && data.workDurationSeconds >= 0 && data.workDurationSeconds <= 86400)) &&
+             (!('structuredResponses' in data) || (data.structuredResponses is map && data.structuredResponses.size() <= 30)) &&
              data.status in ['DRAFT', 'SUBMITTED', 'NEEDS_REVISION', 'GRADED'] &&
              (!('teacherFeedback' in data) || (data.teacherFeedback is string && data.teacherFeedback.size() <= 2000));
     }
@@ -154,29 +242,83 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 3. Classes & Subcollections
+    // 3A. Class Codes (validasi kode kelas di backend; list dilarang agar kode tidak dapat di-scrape)
+    match /class_codes/{code} {
+      allow get: if isApprovedUser() && isValidClassCodeId(code);
+      allow list: if false;
+      allow create: if isApprovedTeacher() &&
+                       isValidClassCodeId(code) &&
+                       isValidClassCode(incoming()) &&
+                       incoming().teacherId == request.auth.uid &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       existsAfter(/databases/$(database)/documents/classes/$(incoming().classId)) &&
+                       getAfter(/databases/$(database)/documents/classes/$(incoming().classId)).data.teacherId == request.auth.uid &&
+                       getAfter(/databases/$(database)/documents/classes/$(incoming().classId)).data.classCode == code;
+      allow update: if isApprovedTeacher() &&
+                       isValidClassCodeId(code) &&
+                       existing().teacherId == request.auth.uid &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().classId == existing().classId &&
+                       incoming().schoolId == existing().schoolId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().isActive is bool &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt']);
+      allow delete: if isApprovedTeacher() &&
+                       isValidClassCodeId(code) &&
+                       existing().teacherId == request.auth.uid;
+    }
+
+    // 3B. Classes & Subcollections (isolasi ketat antar-guru; murid bergabung via kode kelas aktif & tidak duplikat)
     match /classes/{classId} {
       allow get: if isSignedIn() && isValidId(classId) &&
                     (existing().teacherId == request.auth.uid || request.auth.uid in existing().studentUids);
       allow list: if isSignedIn() &&
                      (existing().teacherId == request.auth.uid || request.auth.uid in existing().studentUids);
-      allow create: if isSignedIn() &&
+      allow create: if isApprovedTeacher() &&
                        isValidId(classId) &&
                        isValidClassRoom(incoming()) &&
                        incoming().teacherId == request.auth.uid &&
+                       incoming().isActive == true &&
+                       incoming().studentCount == 0 &&
+                       incoming().studentUids.size() == 0 &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       isApprovedTeacher();
-      allow update: if isSignedIn() &&
-                       isValidId(classId) &&
+                       existsAfter(/databases/$(database)/documents/class_codes/$(incoming().classCode)) &&
+                       getAfter(/databases/$(database)/documents/class_codes/$(incoming().classCode)).data.classId == classId &&
+                       getAfter(/databases/$(database)/documents/class_codes/$(incoming().classCode)).data.teacherId == request.auth.uid;
+      allow update: if isValidId(classId) &&
                        isValidClassRoom(incoming()) &&
-                       existing().teacherId == request.auth.uid &&
                        incoming().teacherId == existing().teacherId &&
                        incoming().schoolId == existing().schoolId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'academicYear', 'studentUids', 'studentCount', 'updatedAt']) &&
-                       isApprovedTeacher();
+                       (
+                         (
+                           isApprovedTeacher() &&
+                           existing().teacherId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'isActive', 'classCode', 'academicYear', 'studentUids', 'studentCount', 'updatedAt']) &&
+                           (incoming().classCode == existing().classCode ||
+                             (existsAfter(/databases/$(database)/documents/class_codes/$(incoming().classCode)) &&
+                              getAfter(/databases/$(database)/documents/class_codes/$(incoming().classCode)).data.classId == classId &&
+                              getAfter(/databases/$(database)/documents/class_codes/$(incoming().classCode)).data.teacherId == request.auth.uid))
+                         ) ||
+                         (
+                           isApprovedStudent() &&
+                           existing().isActive == true &&
+                           !(request.auth.uid in existing().studentUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['studentUids', 'studentCount', 'updatedAt']) &&
+                           incoming().studentUids.size() == existing().studentUids.size() + 1 &&
+                           incoming().studentUids.hasAll(existing().studentUids) &&
+                           request.auth.uid in incoming().studentUids &&
+                           incoming().studentCount == incoming().studentUids.size() &&
+                           exists(/databases/$(database)/documents/class_codes/$(existing().classCode)) &&
+                           get(/databases/$(database)/documents/class_codes/$(existing().classCode)).data.classId == classId &&
+                           get(/databases/$(database)/documents/class_codes/$(existing().classCode)).data.isActive == true &&
+                           existsAfter(/databases/$(database)/documents/classes/$(classId)/members/$(request.auth.uid))
+                         )
+                       );
       allow delete: if false;
 
       match /members/{memberId} {
@@ -184,9 +326,40 @@ service cloud.firestore {
                       (existing().teacherId == request.auth.uid || existing().userId == request.auth.uid);
         allow list: if isSignedIn() &&
                        (existing().teacherId == request.auth.uid || existing().userId == request.auth.uid);
-        allow create, update: if isSignedIn() && isValidId(classId) && isValidId(memberId) &&
-                                 incoming().teacherId == request.auth.uid &&
-                                 isApprovedTeacher();
+        allow create: if isValidId(classId) && isValidId(memberId) &&
+                         isValidClassMember(incoming()) &&
+                         incoming().classId == classId &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           (
+                             isApprovedTeacher() &&
+                             incoming().teacherId == request.auth.uid &&
+                             exists(/databases/$(database)/documents/classes/$(classId)) &&
+                             get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == request.auth.uid
+                           ) ||
+                           (
+                             isApprovedStudent() &&
+                             memberId == request.auth.uid &&
+                             incoming().userId == request.auth.uid &&
+                             incoming().role == 'STUDENT' &&
+                             exists(/databases/$(database)/documents/classes/$(classId)) &&
+                             get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == incoming().teacherId &&
+                             get(/databases/$(database)/documents/classes/$(classId)).data.isActive == true &&
+                             !(request.auth.uid in get(/databases/$(database)/documents/classes/$(classId)).data.studentUids) &&
+                             request.auth.uid in getAfter(/databases/$(database)/documents/classes/$(classId)).data.studentUids
+                           )
+                         );
+        allow update: if isApprovedTeacher() &&
+                         isValidId(classId) && isValidId(memberId) &&
+                         isValidClassMember(incoming()) &&
+                         existing().teacherId == request.auth.uid &&
+                         incoming().teacherId == existing().teacherId &&
+                         incoming().classId == existing().classId &&
+                         incoming().userId == existing().userId;
+        allow delete: if isApprovedTeacher() &&
+                         isValidId(classId) && isValidId(memberId) &&
+                         existing().teacherId == request.auth.uid;
       }
 
       match /groups/{groupId} {
@@ -194,72 +367,184 @@ service cloud.firestore {
                       (existing().teacherId == request.auth.uid || request.auth.uid in existing().memberIds);
         allow list: if isSignedIn() &&
                        (existing().teacherId == request.auth.uid || request.auth.uid in existing().memberIds);
-        allow create, update: if isSignedIn() && isValidId(classId) && isValidId(groupId) &&
-                                 isValidStudyGroup(incoming()) &&
-                                 incoming().teacherId == request.auth.uid &&
-                                 isApprovedTeacher();
+        allow create: if isApprovedTeacher() && isValidId(classId) && isValidId(groupId) &&
+                         isValidStudyGroup(incoming()) &&
+                         incoming().classId == classId &&
+                         incoming().teacherId == request.auth.uid &&
+                         exists(/databases/$(database)/documents/classes/$(classId)) &&
+                         get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == request.auth.uid &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+        allow update: if isApprovedTeacher() && isValidId(classId) && isValidId(groupId) &&
+                         isValidStudyGroup(incoming()) &&
+                         existing().teacherId == request.auth.uid &&
+                         incoming().teacherId == existing().teacherId &&
+                         incoming().classId == existing().classId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+        allow delete: if isApprovedTeacher() && isValidId(classId) && isValidId(groupId) &&
+                         existing().teacherId == request.auth.uid;
+
+        match /tasks/{taskId} {
+          allow get: if isSignedIn() && isValidId(classId) && isValidId(groupId) && isValidId(taskId) &&
+                        (existing().teacherId == request.auth.uid || request.auth.uid in existing().memberIds);
+          allow list: if isSignedIn() &&
+                         (existing().teacherId == request.auth.uid || request.auth.uid in existing().memberIds);
+          allow create: if isApprovedTeacher() && isValidId(classId) && isValidId(groupId) && isValidId(taskId) &&
+                           isValidGroupTask(incoming()) &&
+                           incoming().classId == classId &&
+                           incoming().groupId == groupId &&
+                           incoming().teacherId == request.auth.uid &&
+                           exists(/databases/$(database)/documents/classes/$(classId)) &&
+                           get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == request.auth.uid &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+          allow update: if isValidId(classId) && isValidId(groupId) && isValidId(taskId) &&
+                           isValidGroupTask(incoming()) &&
+                           incoming().teacherId == existing().teacherId &&
+                           incoming().classId == existing().classId &&
+                           incoming().groupId == existing().groupId &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                           (
+                             (isApprovedTeacher() && existing().teacherId == request.auth.uid) ||
+                             (isApprovedStudent() &&
+                              existing().assignedMemberId == request.auth.uid &&
+                              request.auth.uid in existing().memberIds &&
+                              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                           );
+          allow delete: if isApprovedTeacher() && isValidId(classId) && isValidId(groupId) && isValidId(taskId) &&
+                           existing().teacherId == request.auth.uid;
+        }
       }
     }
 
-    // 4. Modules & Contents (akses dibatasi ke allowedUids)
+    // 4. Modules & Contents (akses dibatasi ke pengguna disetujui & tercantum dalam allowedUids)
     match /modules/{moduleId} {
-      allow get: if isSignedIn() && isValidId(moduleId) && request.auth.uid in existing().allowedUids;
-      allow list: if isSignedIn() && request.auth.uid in existing().allowedUids;
+      allow get: if isApprovedUser() && isValidId(moduleId) && request.auth.uid in existing().allowedUids;
+      allow list: if isApprovedUser() && request.auth.uid in existing().allowedUids;
       allow write: if false;
 
       match /contents/{contentId} {
-        allow get: if isSignedIn() && isValidId(moduleId) && isValidId(contentId) &&
+        allow get: if isApprovedUser() && isValidId(moduleId) && isValidId(contentId) &&
                       request.auth.uid in existing().allowedUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().allowedUids;
+        allow list: if isApprovedUser() && request.auth.uid in existing().allowedUids;
         allow write: if false;
       }
     }
 
-    // 5. PBL Progress
+    // 4B. Module Reading Progress (progres baca 13 bab & penanda halaman terakhir PDF per pengguna)
+    match /module_progress/{progressId} {
+      allow get: if isSignedIn() && isValidId(progressId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isApprovedUser() &&
+                       isValidId(progressId) &&
+                       isValidModuleReadingProgress(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'classId', 'moduleId', 'completedChapterIds', 'lastChapterId', 'lastPdfPage', 'totalPdfPages', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'classId', 'moduleId', 'completedChapterIds', 'lastChapterId', 'lastPdfPage', 'totalPdfPages', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isApprovedUser() &&
+                       isValidId(progressId) &&
+                       isValidModuleReadingProgress(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().moduleId == existing().moduleId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['classId', 'completedChapterIds', 'lastChapterId', 'lastPdfPage', 'totalPdfPages', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 4C. PBL Class Configurations (aturan prasyarat & pilihan dataset Fase 3 per kelas)
+    match /pbl_configs/{classId} {
+      allow get: if isApprovedUser() &&
+                    isValidId(classId) &&
+                    exists(/databases/$(database)/documents/classes/$(classId)) &&
+                    (get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == request.auth.uid ||
+                     request.auth.uid in get(/databases/$(database)/documents/classes/$(classId)).data.studentUids);
+      allow list: if isApprovedTeacher() && existing().teacherId == request.auth.uid;
+      allow create: if isApprovedTeacher() &&
+                       isValidId(classId) &&
+                       isValidPblConfig(incoming()) &&
+                       incoming().classId == classId &&
+                       incoming().teacherId == request.auth.uid &&
+                       exists(/databases/$(database)/documents/classes/$(classId)) &&
+                       get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == request.auth.uid &&
+                       incoming().keys().hasAll(['classId', 'teacherId', 'moduleId', 'prerequisiteMode', 'activePhase3DatasetId', 'evaluationDatasetValidated', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['classId', 'teacherId', 'moduleId', 'prerequisiteMode', 'activePhase3DatasetId', 'evaluationDatasetValidated', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isApprovedTeacher() &&
+                       isValidId(classId) &&
+                       isValidPblConfig(incoming()) &&
+                       existing().teacherId == request.auth.uid &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().classId == existing().classId &&
+                       incoming().moduleId == existing().moduleId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['prerequisiteMode', 'activePhase3DatasetId', 'evaluationDatasetValidated', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 5. PBL Progress (murid tidak bisa self-approve fase; guru dapat meninjau/menyetujui/revisi)
     match /pbl_progress/{progressId} {
       allow get: if isSignedIn() && isValidId(progressId) &&
                     (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
       allow list: if isSignedIn() &&
                      (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow create: if isSignedIn() &&
+      allow create: if isApprovedUser() &&
                        isValidId(progressId) &&
                        isValidPblProgress(incoming()) &&
-                       incoming().studentId == request.auth.uid &&
                        incoming().keys().hasAll(['studentId', 'teacherId', 'classId', 'moduleId', 'currentPhase', 'phaseStatuses', 'completionPercent', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['studentId', 'teacherId', 'classId', 'moduleId', 'currentPhase', 'phaseStatuses', 'completionPercent', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['studentId', 'teacherId', 'classId', 'moduleId', 'studentName', 'groupId', 'groupName', 'currentPhase', 'phaseStatuses', 'completionPercent', 'teacherComment', 'createdAt', 'updatedAt']) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
-      allow update: if isSignedIn() &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         (incoming().studentId == request.auth.uid &&
+                          !('teacherComment' in incoming()) &&
+                          studentDoesNotSelfApprove({}, incoming().phaseStatuses)) ||
+                         (isApprovedTeacher() && incoming().teacherId == request.auth.uid)
+                       );
+      allow update: if isApprovedUser() &&
                        isValidId(progressId) &&
                        isValidPblProgress(incoming()) &&
-                       existing().studentId == request.auth.uid &&
                        incoming().studentId == existing().studentId &&
                        incoming().teacherId == existing().teacherId &&
                        incoming().classId == existing().classId &&
                        incoming().moduleId == existing().moduleId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['currentPhase', 'phaseStatuses', 'completionPercent', 'updatedAt']);
+                       (
+                         (existing().studentId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'groupId', 'groupName', 'currentPhase', 'phaseStatuses', 'completionPercent', 'updatedAt']) &&
+                          studentDoesNotSelfApprove(existing().phaseStatuses, incoming().phaseStatuses)) ||
+                         (isApprovedTeacher() &&
+                          existing().teacherId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['groupId', 'groupName', 'currentPhase', 'phaseStatuses', 'completionPercent', 'teacherComment', 'updatedAt']))
+                       );
       allow delete: if false;
     }
 
-    // 6. Activity Submissions (E-LKM, CER, Proyek Digital)
+    // 6. Activity Submissions (E-LKM, CER Etnosains & Konservasi, Dataset Fase 3, Proyek & Evaluasi)
     match /submissions/{submissionId} {
       allow get: if isSignedIn() && isValidId(submissionId) &&
                     (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
       allow list: if isSignedIn() &&
                      (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow create: if isSignedIn() &&
+      allow create: if isApprovedUser() &&
                        isValidId(submissionId) &&
                        isValidSubmission(incoming()) &&
                        incoming().studentId == request.auth.uid &&
                        incoming().status in ['DRAFT', 'SUBMITTED'] &&
                        !('teacherFeedback' in incoming()) &&
                        incoming().keys().hasAll(['studentId', 'teacherId', 'classId', 'moduleId', 'phaseType', 'activityId', 'title', 'contentSummary', 'status', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['studentId', 'teacherId', 'groupId', 'classId', 'moduleId', 'phaseType', 'activityId', 'title', 'contentSummary', 'evidenceStoragePath', 'claimText', 'evidenceText', 'reasoningText', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['studentId', 'teacherId', 'groupId', 'classId', 'moduleId', 'phaseType', 'activityId', 'title', 'contentSummary', 'evidenceStoragePath', 'claimText', 'evidenceText', 'reasoningText', 'presentationLink', 'datasetId', 'datasetSourceSection', 'datasetSourcePage', 'workDurationSeconds', 'structuredResponses', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
-      allow update: if isSignedIn() &&
+      allow update: if isApprovedUser() &&
                        isValidId(submissionId) &&
                        isValidSubmission(incoming()) &&
                        incoming().studentId == existing().studentId &&
@@ -272,7 +557,7 @@ service cloud.firestore {
                          (existing().studentId == request.auth.uid &&
                           existing().status != 'GRADED' &&
                           incoming().status in ['DRAFT', 'SUBMITTED'] &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'contentSummary', 'evidenceStoragePath', 'claimText', 'evidenceText', 'reasoningText', 'status', 'updatedAt'])) ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['groupId', 'title', 'contentSummary', 'evidenceStoragePath', 'claimText', 'evidenceText', 'reasoningText', 'presentationLink', 'datasetId', 'datasetSourceSection', 'datasetSourcePage', 'workDurationSeconds', 'structuredResponses', 'status', 'updatedAt'])) ||
                          (existing().teacherId == request.auth.uid &&
                           isApprovedTeacher() &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'teacherFeedback', 'updatedAt']))

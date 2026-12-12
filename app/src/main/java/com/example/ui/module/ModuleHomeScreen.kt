@@ -14,17 +14,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Copyright
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,11 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.domain.model.PdfAccessDecision
 import com.example.domain.model.User
 import com.example.ui.common.DemoDataBadge
 import com.example.ui.common.ErrorState
@@ -70,6 +78,14 @@ fun ModuleHomeScreen(
         is UiState.Success -> {
             val data = current.data
             val module = data.module
+            val progress = data.readingProgress
+            val totalChapters = data.chapters.size
+            val completedCount = progress.completedChapterIds.distinct().size
+            val progressPercent = progress.progressPercent(totalChapters)
+            val lastChapterTitle = data.chapters
+                .firstOrNull { it.id == progress.lastChapterId }
+                ?.title ?: data.chapters.firstOrNull()?.title.orEmpty()
+
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
@@ -90,6 +106,7 @@ fun ModuleHomeScreen(
                         )
                         if (data.isUsingDemoData) {
                             DemoDataBadge(
+                                label = "KONTEN ORISINAL",
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(10.dp)
@@ -113,12 +130,77 @@ fun ModuleHomeScreen(
                 }
 
                 item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("module_reading_progress_card"),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Progres Baca Materi Digital",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = "$completedCount / $totalChapters Bagian ($progressPercent%)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { (progressPercent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "Terakhir dibaca: $lastChapterTitle",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            if (progress.totalPdfPages > 0) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Bookmark,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Penanda PDF: Halaman ${progress.lastPdfPage + 1} dari ${progress.totalPdfPages}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                            PrimaryButton(
+                                text = "Lanjutkan Membaca",
+                                onClick = { onOpenInteractiveMaterial(progress.lastChapterId) },
+                                leadingIcon = Icons.AutoMirrored.Filled.MenuBook,
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "continue_reading_button"
+                            )
+                        }
+                    }
+                }
+
+                item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         PrimaryButton(
-                            text = "Buka PDF Berizin",
+                            text = "PDF Berizin",
                             onClick = { onOpenPdfViewer(module.pdfStoragePath.orEmpty()) },
                             leadingIcon = Icons.Default.PictureAsPdf,
                             modifier = Modifier.weight(1f),
@@ -127,13 +209,63 @@ fun ModuleHomeScreen(
                         SecondaryButton(
                             text = "Materi Interaktif",
                             onClick = {
-                                val firstId = data.contents.firstOrNull()?.id ?: "kp_1_etnosains"
+                                val firstId = data.chapters.firstOrNull()?.id ?: "bab_01_pendahuluan"
                                 onOpenInteractiveMaterial(firstId)
                             },
                             leadingIcon = Icons.Default.TouchApp,
                             modifier = Modifier.weight(1f),
                             testTag = "open_interactive_material_button"
                         )
+                    }
+                }
+
+                item {
+                    val access = data.pdfAccessDecision
+                    val isAllowed = access is PdfAccessDecision.Allowed
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (isAllowed) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (isAllowed) Icons.Default.CheckCircle else Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = if (isAllowed) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.tertiary
+                                }
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = if (isAllowed) {
+                                        "Akses PDF Berizin Aktif (${(access as PdfAccessDecision.Allowed).className})"
+                                    } else {
+                                        (access as PdfAccessDecision.Denied).reasonTitle
+                                    },
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = if (isAllowed) {
+                                        "Dokumen PDF hanya diunduh setelah tombol PDF Berizin dibuka dan kelas Anda terverifikasi."
+                                    } else {
+                                        (access as PdfAccessDecision.Denied).reasonMessage
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -149,7 +281,7 @@ fun ModuleHomeScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "Atribusi & Hak Cipta Sumber",
+                                    text = "Atribusi Sumber & Etika Ilmiah",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
@@ -167,15 +299,22 @@ fun ModuleHomeScreen(
 
                 item {
                     Text(
-                        text = "Struktur Kegiatan Pembelajaran (4 JP • 2 Pertemuan)",
+                        text = "Daftar Kegiatan Pembelajaran (${module.totalJp} JP • ${module.meetingsCount} Pertemuan)",
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
 
                 items(data.contents, key = { it.id }) { unit ->
+                    val targetChapterId = if (unit.activityNumber == 1) {
+                        "bab_10_kp1"
+                    } else {
+                        "bab_11_kp2"
+                    }
                     Card(
-                        onClick = { onOpenInteractiveMaterial(unit.id) },
-                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onOpenInteractiveMaterial(targetChapterId) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("module_unit_card_${unit.id}"),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         ),
@@ -192,8 +331,18 @@ fun ModuleHomeScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.secondary
                                 )
-                                if (unit.isDemoData) {
-                                    DemoDataBadge(label = "STRUKTUR PLACEHOLDER")
+                                if (targetChapterId in progress.completedChapterIds) {
+                                    AssistChip(
+                                        onClick = { onOpenInteractiveMaterial(targetChapterId) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = { Text("Selesai") }
+                                    )
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
@@ -214,7 +363,7 @@ fun ModuleHomeScreen(
                             ) {
                                 unit.keyTerms.forEach { term ->
                                     AssistChip(
-                                        onClick = { onOpenInteractiveMaterial(unit.id) },
+                                        onClick = { onOpenInteractiveMaterial(targetChapterId) },
                                         label = {
                                             Text(
                                                 text = term,

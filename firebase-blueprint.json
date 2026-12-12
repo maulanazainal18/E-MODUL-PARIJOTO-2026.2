@@ -38,27 +38,61 @@
     },
     "ClassRoom": {
       "title": "ClassRoom",
-      "description": "Kelas Biologi SMA Fase E yang dikelola guru.",
+      "description": "Kelas Biologi SMA Fase E yang dikelola guru dengan kode kelas unik dan status aktif.",
       "type": "object",
       "properties": {
         "schoolId": { "type": "string" },
         "name": { "type": "string" },
+        "description": { "type": "string" },
+        "classCode": { "type": "string" },
         "gradeLevel": { "type": "string" },
         "fase": { "type": "string" },
         "teacherId": { "type": "string" },
         "teacherName": { "type": "string" },
         "subject": { "type": "string" },
         "academicYear": { "type": "string" },
+        "isActive": { "type": "boolean" },
         "studentCount": { "type": "integer" },
         "studentUids": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["schoolId", "name", "teacherId", "studentUids", "createdAt", "updatedAt"]
+      "required": ["schoolId", "name", "classCode", "isActive", "teacherId", "studentUids", "createdAt", "updatedAt"]
+    },
+    "ClassCode": {
+      "title": "ClassCode",
+      "description": "Indeks kode kelas unik untuk validasi bergabung ke kelas di backend.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "schoolId": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "teacherId", "schoolId", "isActive", "createdAt", "updatedAt"]
+    },
+    "ClassMember": {
+      "title": "ClassMember",
+      "description": "Keanggotaan murid pada suatu kelas Biologi tanpa duplikasi per UID.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string" },
+        "userId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "studentNumber": { "type": "string" },
+        "role": { "type": "string", "enum": ["STUDENT", "TEACHER"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "userId", "teacherId", "displayName", "email", "role", "createdAt", "updatedAt"]
     },
     "StudyGroup": {
       "title": "StudyGroup",
-      "description": "Kelompok belajar PBL di dalam satu kelas.",
+      "description": "Kelompok belajar PBL di dalam satu kelas lengkap dengan ketua kelompok.",
       "type": "object",
       "properties": {
         "classId": { "type": "string" },
@@ -68,10 +102,30 @@
         "memberIds": { "type": "array" },
         "memberNames": { "type": "array" },
         "leaderId": { "type": "string" },
+        "leaderName": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["classId", "teacherId", "name", "memberIds"]
+      "required": ["classId", "teacherId", "name", "memberIds", "createdAt", "updatedAt"]
+    },
+    "GroupTask": {
+      "title": "GroupTask",
+      "description": "Pembagian tugas dan status aktivitas setiap kelompok belajar PBL.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string" },
+        "groupId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "assignedMemberId": { "type": "string" },
+        "assignedMemberName": { "type": "string" },
+        "memberIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["TODO", "IN_PROGRESS", "COMPLETED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "groupId", "teacherId", "title", "memberIds", "status", "createdAt", "updatedAt"]
     },
     "Module": {
       "title": "Module",
@@ -86,22 +140,60 @@
         "authorCredit": { "type": "string" },
         "copyrightNotice": { "type": "string" },
         "writtenPermission": { "type": "boolean" },
+        "allowedClassIds": { "type": "array" },
         "allowedUids": { "type": "array" }
       },
       "required": ["schoolId", "title", "allowedUids"]
     },
+    "ModuleReadingProgress": {
+      "title": "ModuleReadingProgress",
+      "description": "Progres baca materi digital 13 bagian dan penanda halaman terakhir PDF per pengguna.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "classId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "completedChapterIds": { "type": "array" },
+        "lastChapterId": { "type": "string" },
+        "lastPdfPage": { "type": "integer" },
+        "totalPdfPages": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "moduleId", "completedChapterIds", "lastChapterId", "lastPdfPage", "totalPdfPages", "createdAt", "updatedAt"]
+    },
+    "PblClassConfig": {
+      "title": "PblClassConfig",
+      "description": "Pengaturan aturan prasyarat fase PBL dan pemilihan dataset Fase 3 tervalidasi oleh guru kelas.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "prerequisiteMode": { "type": "string", "enum": ["REQUIRE_TEACHER_APPROVAL", "REQUIRE_SUBMISSION"] },
+        "activePhase3DatasetId": { "type": "string", "enum": ["elkm_aktivitas_2", "evaluasi_validasi_guru"] },
+        "evaluationDatasetValidated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "teacherId", "moduleId", "prerequisiteMode", "activePhase3DatasetId", "evaluationDatasetValidated", "createdAt", "updatedAt"]
+    },
     "PBLProgress": {
       "title": "PBLProgress",
-      "description": "Progres lima fase PBL setiap murid pada modul Parijoto.",
+      "description": "Progres lima fase PBL setiap murid pada modul Parijoto beserta catatan guru.",
       "type": "object",
       "properties": {
         "studentId": { "type": "string" },
         "teacherId": { "type": "string" },
         "classId": { "type": "string" },
         "moduleId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "groupId": { "type": "string" },
+        "groupName": { "type": "string" },
         "currentPhase": { "type": "string", "enum": ["ORIENTATION", "ORGANIZATION", "INVESTIGATION", "PRESENTATION", "EVALUATION"] },
         "phaseStatuses": { "type": "object" },
         "completionPercent": { "type": "integer" },
+        "teacherComment": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -109,7 +201,7 @@
     },
     "ActivitySubmission": {
       "title": "ActivitySubmission",
-      "description": "Bukti pengumpulan aktivitas PBL termasuk argumentasi CER dan proyek digital.",
+      "description": "Bukti pengumpulan aktivitas 5 fase PBL termasuk jawaban terstruktur, dataset Fase 3, argumentasi CER, dan tautan presentasi.",
       "type": "object",
       "properties": {
         "studentId": { "type": "string" },
@@ -125,6 +217,12 @@
         "claimText": { "type": "string" },
         "evidenceText": { "type": "string" },
         "reasoningText": { "type": "string" },
+        "presentationLink": { "type": "string" },
+        "datasetId": { "type": "string" },
+        "datasetSourceSection": { "type": "string" },
+        "datasetSourcePage": { "type": "string" },
+        "workDurationSeconds": { "type": "integer" },
+        "structuredResponses": { "type": "object" },
         "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "NEEDS_REVISION", "GRADED"] },
         "teacherFeedback": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -209,17 +307,37 @@
       "schema": { "$ref": "#/entities/User" },
       "description": "Profil akun guru atau murid yang terverifikasi."
     },
+    "/class_codes/{code}": {
+      "schema": { "$ref": "#/entities/ClassCode" },
+      "description": "Indeks kode kelas unik untuk validasi bergabung ke kelas di backend."
+    },
     "/classes/{classId}": {
       "schema": { "$ref": "#/entities/ClassRoom" },
       "description": "Data kelas Biologi Fase E."
+    },
+    "/classes/{classId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ClassMember" },
+      "description": "Daftar murid terdaftar pada kelas."
     },
     "/classes/{classId}/groups/{groupId}": {
       "schema": { "$ref": "#/entities/StudyGroup" },
       "description": "Kelompok belajar PBL di kelas."
     },
+    "/classes/{classId}/groups/{groupId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/GroupTask" },
+      "description": "Aktivitas dan pembagian tugas anggota kelompok belajar."
+    },
     "/modules/{moduleId}": {
       "schema": { "$ref": "#/entities/Module" },
       "description": "Metadata modul E-Modul Parijoto dan atribusi sumber."
+    },
+    "/module_progress/{progressId}": {
+      "schema": { "$ref": "#/entities/ModuleReadingProgress" },
+      "description": "Progres baca materi digital dan bookmark halaman terakhir PDF."
+    },
+    "/pbl_configs/{classId}": {
+      "schema": { "$ref": "#/entities/PblClassConfig" },
+      "description": "Pengaturan aturan prasyarat PBL dan dataset aktif Fase 3 per kelas."
     },
     "/pbl_progress/{progressId}": {
       "schema": { "$ref": "#/entities/PBLProgress" },

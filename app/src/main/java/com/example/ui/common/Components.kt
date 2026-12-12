@@ -258,22 +258,24 @@ fun PBLPhaseCard(
     testTag: String = "pbl_phase_card_${phase.order}"
 ) {
     val statusIcon = when (phase.status) {
-        PBLPhaseStatus.COMPLETED -> Icons.Default.CheckCircle
+        PBLPhaseStatus.APPROVED -> Icons.Default.CheckCircle
         PBLPhaseStatus.IN_PROGRESS -> Icons.Default.PlayCircleOutline
-        PBLPhaseStatus.SUBMITTED, PBLPhaseStatus.REVIEWED -> Icons.Default.HourglassTop
+        PBLPhaseStatus.SUBMITTED, PBLPhaseStatus.NEEDS_REVISION -> Icons.Default.HourglassTop
         PBLPhaseStatus.LOCKED -> Icons.Default.Lock
-        PBLPhaseStatus.NOT_STARTED -> Icons.Default.Science
+        PBLPhaseStatus.AVAILABLE -> Icons.Default.Science
     }
     val statusBg = when (phase.status) {
-        PBLPhaseStatus.COMPLETED -> MaterialTheme.colorScheme.primaryContainer
+        PBLPhaseStatus.APPROVED -> MaterialTheme.colorScheme.primaryContainer
         PBLPhaseStatus.IN_PROGRESS -> MaterialTheme.colorScheme.tertiaryContainer
-        PBLPhaseStatus.SUBMITTED, PBLPhaseStatus.REVIEWED -> MaterialTheme.colorScheme.secondaryContainer
+        PBLPhaseStatus.SUBMITTED -> MaterialTheme.colorScheme.secondaryContainer
+        PBLPhaseStatus.NEEDS_REVISION -> MaterialTheme.colorScheme.errorContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val statusFg = when (phase.status) {
-        PBLPhaseStatus.COMPLETED -> MaterialTheme.colorScheme.onPrimaryContainer
+        PBLPhaseStatus.APPROVED -> MaterialTheme.colorScheme.onPrimaryContainer
         PBLPhaseStatus.IN_PROGRESS -> MaterialTheme.colorScheme.onTertiaryContainer
-        PBLPhaseStatus.SUBMITTED, PBLPhaseStatus.REVIEWED -> MaterialTheme.colorScheme.onSecondaryContainer
+        PBLPhaseStatus.SUBMITTED -> MaterialTheme.colorScheme.onSecondaryContainer
+        PBLPhaseStatus.NEEDS_REVISION -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 

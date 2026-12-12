@@ -10,6 +10,8 @@ import com.example.domain.model.ContentFormat
 import com.example.domain.model.DigitalProject
 import com.example.domain.model.EssayRubricCriterion
 import com.example.domain.model.Grade
+import com.example.domain.model.GroupTask
+import com.example.domain.model.GroupTaskStatus
 import com.example.domain.model.Module
 import com.example.domain.model.ModuleContent
 import com.example.domain.model.PBLActivity
@@ -140,7 +142,7 @@ object DemoParijotoData {
                 )
             ),
             requiredDeliverable = "Rumusan Masalah & Matriks Etnosains (E-LKM Fase 1)",
-            status = PBLPhaseStatus.COMPLETED,
+            status = PBLPhaseStatus.APPROVED,
             isDemoData = true
         ),
         PBLPhase(
@@ -214,7 +216,7 @@ object DemoParijotoData {
                 )
             ),
             requiredDeliverable = "Laporan Analisis Kuantitatif & Validitas Bukti (E-LKM Fase 3)",
-            status = PBLPhaseStatus.NOT_STARTED,
+            status = PBLPhaseStatus.LOCKED,
             isDemoData = true
         ),
         PBLPhase(
@@ -251,7 +253,7 @@ object DemoParijotoData {
                 )
             ),
             requiredDeliverable = "Naskah CER Lengkap & Artefak Kampanye Digital",
-            status = PBLPhaseStatus.NOT_STARTED,
+            status = PBLPhaseStatus.LOCKED,
             isDemoData = true
         ),
         PBLPhase(
@@ -278,7 +280,7 @@ object DemoParijotoData {
                 )
             ),
             requiredDeliverable = "Sintesis Kelompok, Refleksi Individu & Komitmen Aksi",
-            status = PBLPhaseStatus.NOT_STARTED,
+            status = PBLPhaseStatus.LOCKED,
             isDemoData = true
         )
     )
@@ -288,26 +290,34 @@ object DemoParijotoData {
             id = "demo_x_mipa_1",
             schoolId = demoSchool.id,
             name = "X-1 (Fase E)",
+            description = "Kelas Biologi Fase E eksplorasi etnosains dan konservasi Parijoto Pegunungan Muria.",
+            classCode = "PRJ10A",
             gradeLevel = "Kelas X",
             fase = "Fase E",
             teacherId = "demo_teacher",
             teacherName = "Guru Biologi (Demonstrasi)",
             subject = "Biologi",
             academicYear = "2026/2027",
-            studentCount = 32,
+            isActive = true,
+            studentCount = 4,
+            studentUids = listOf("stu_1", "stu_2", "stu_3", "stu_4"),
             isDemoData = true
         ),
         ClassRoom(
             id = "demo_x_mipa_2",
             schoolId = demoSchool.id,
             name = "X-2 (Fase E)",
+            description = "Kelas paralel Biologi Fase E kajian fitokimia dan kultur jaringan Parijoto.",
+            classCode = "PRJ10B",
             gradeLevel = "Kelas X",
             fase = "Fase E",
             teacherId = "demo_teacher",
             teacherName = "Guru Biologi (Demonstrasi)",
             subject = "Biologi",
             academicYear = "2026/2027",
-            studentCount = 30,
+            isActive = true,
+            studentCount = 2,
+            studentUids = listOf("stu_5", "stu_6"),
             isDemoData = true
         )
     )
@@ -319,7 +329,10 @@ object DemoParijotoData {
             teacherId = "demo_teacher",
             name = "Kelompok 1 • Muria Lestari",
             topicFocus = "Validasi Etnosains Mitoni & Fitokimia Flavonoid/β-Sitosterol",
+            memberIds = listOf("stu_1", "stu_2", "stu_3", "stu_4"),
             memberNames = listOf("Alya Putri", "Bagas Pratama", "Citra Dewi", "Dimas Saputra"),
+            leaderId = "stu_1",
+            leaderName = "Alya Putri",
             isDemoData = true
         ),
         StudyGroup(
@@ -328,16 +341,48 @@ object DemoParijotoData {
             teacherId = "demo_teacher",
             name = "Kelompok 2 • Ekofisiologi Kanopi",
             topicFocus = "Dampak Deforestasi terhadap Fotoinhibisi, Turgor & Ornitokori",
-            memberNames = listOf("Eka Lestari", "Farhan Hakim", "Gita Permata", "Hendra Wijaya"),
+            memberIds = listOf("stu_5", "stu_6"),
+            memberNames = listOf("Eka Lestari", "Farhan Hakim"),
+            leaderId = "stu_5",
+            leaderName = "Eka Lestari",
+            isDemoData = true
+        )
+    )
+
+    val demoGroupTasks = listOf(
+        GroupTask(
+            id = "task_demo_1",
+            classId = "demo_x_mipa_1",
+            groupId = "grp_1",
+            teacherId = "demo_teacher",
+            title = "Identifikasi Masalah Etnosains Mitoni & Mapati",
+            description = "Memetakan tradisi lokal dan senyawa bioaktif β-sitosterol serta flavonoid pada buah Parijoto.",
+            assignedMemberId = "stu_1",
+            assignedMemberName = "Alya Putri",
+            memberIds = listOf("stu_1", "stu_2", "stu_3", "stu_4"),
+            status = GroupTaskStatus.COMPLETED,
+            isDemoData = true
+        ),
+        GroupTask(
+            id = "task_demo_2",
+            classId = "demo_x_mipa_1",
+            groupId = "grp_1",
+            teacherId = "demo_teacher",
+            title = "Analisis Data Mikroklimat Tutupan Kanopi",
+            description = "Menghubungkan kelembapan, intensitas cahaya, fotoinhibisi, dan tekanan turgor.",
+            assignedMemberId = "stu_2",
+            assignedMemberName = "Bagas Pratama",
+            memberIds = listOf("stu_1", "stu_2", "stu_3", "stu_4"),
+            status = GroupTaskStatus.IN_PROGRESS,
             isDemoData = true
         )
     )
 
     val demoClassMembers = listOf(
-        ClassMember("m1", "demo_x_mipa_1", "stu_1", "Alya Putri (Demo)", "alya.demo@sekolah.sch.id", UserRole.STUDENT),
-        ClassMember("m2", "demo_x_mipa_1", "stu_2", "Bagas Pratama (Demo)", "bagas.demo@sekolah.sch.id", UserRole.STUDENT),
-        ClassMember("m3", "demo_x_mipa_1", "stu_3", "Citra Dewi (Demo)", "citra.demo@sekolah.sch.id", UserRole.STUDENT),
-        ClassMember("m4", "demo_x_mipa_1", "stu_4", "Dimas Saputra (Demo)", "dimas.demo@sekolah.sch.id", UserRole.STUDENT)
+        ClassMember("m1", "demo_x_mipa_1", "stu_1", "demo_teacher", "Alya Putri (Demo)", "alya.demo@sekolah.sch.id", "0081001", UserRole.STUDENT),
+        ClassMember("m2", "demo_x_mipa_1", "stu_2", "demo_teacher", "Bagas Pratama (Demo)", "bagas.demo@sekolah.sch.id", "0081002", UserRole.STUDENT),
+        ClassMember("m3", "demo_x_mipa_1", "stu_3", "demo_teacher", "Citra Dewi (Demo)", "citra.demo@sekolah.sch.id", "0081003", UserRole.STUDENT),
+        ClassMember("m4", "demo_x_mipa_1", "stu_4", "demo_teacher", "Dimas Saputra (Demo)", "dimas.demo@sekolah.sch.id", "0081004", UserRole.STUDENT)
     )
 
     val demoEssayRubric: List<EssayRubricCriterion> = listOf(
@@ -433,13 +478,13 @@ object DemoParijotoData {
         moduleId = demoModule.id,
         currentPhase = PBLPhaseType.ORGANIZATION,
         phaseStatuses = mapOf(
-            PBLPhaseType.ORIENTATION to PBLPhaseStatus.COMPLETED,
+            PBLPhaseType.ORIENTATION to PBLPhaseStatus.APPROVED,
             PBLPhaseType.ORGANIZATION to PBLPhaseStatus.IN_PROGRESS,
-            PBLPhaseType.INVESTIGATION to PBLPhaseStatus.NOT_STARTED,
-            PBLPhaseType.PRESENTATION to PBLPhaseStatus.NOT_STARTED,
-            PBLPhaseType.EVALUATION to PBLPhaseStatus.NOT_STARTED
+            PBLPhaseType.INVESTIGATION to PBLPhaseStatus.LOCKED,
+            PBLPhaseType.PRESENTATION to PBLPhaseStatus.LOCKED,
+            PBLPhaseType.EVALUATION to PBLPhaseStatus.LOCKED
         ),
-        completionPercent = 30,
+        completionPercent = 26,
         isDemoData = true
     )
 

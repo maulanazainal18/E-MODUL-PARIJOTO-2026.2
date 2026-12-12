@@ -64,7 +64,7 @@ class StudentDashboardViewModel @Inject constructor(
                     val resolvedProgress = liveProgress ?: DemoParijotoData.demoProgress
                     val resolvedPhases = DemoParijotoData.demoPblPhases.map { phase ->
                         val status = resolvedProgress.phaseStatuses[phase.phaseType]
-                            ?: if (useDemo) phase.status else PBLPhaseStatus.NOT_STARTED
+                            ?: if (useDemo) phase.status else if (phase.order == 1) PBLPhaseStatus.AVAILABLE else PBLPhaseStatus.LOCKED
                         phase.copy(status = status, isDemoData = useDemo)
                     }
                     UiState.Success(

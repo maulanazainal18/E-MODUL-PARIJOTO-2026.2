@@ -62,15 +62,22 @@ enum class PBLPhaseType(
 
 enum class PBLPhaseStatus(val labelId: String) {
     LOCKED("Terkunci"),
-    NOT_STARTED("Belum Dimulai"),
+    AVAILABLE("Tersedia"),
     IN_PROGRESS("Sedang Berjalan"),
-    SUBMITTED("Menunggu Penilaian"),
-    REVIEWED("Sudah Ditinjau"),
-    COMPLETED("Selesai");
+    SUBMITTED("Dikumpulkan"),
+    NEEDS_REVISION("Perlu Revisi"),
+    APPROVED("Disetujui");
 
     companion object {
-        fun fromRaw(raw: String?): PBLPhaseStatus =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: NOT_STARTED
+        fun fromRaw(raw: String?): PBLPhaseStatus = when (raw?.trim()?.uppercase()) {
+            "LOCKED" -> LOCKED
+            "AVAILABLE", "NOT_STARTED" -> AVAILABLE
+            "IN_PROGRESS" -> IN_PROGRESS
+            "SUBMITTED" -> SUBMITTED
+            "NEEDS_REVISION", "REVIEWED" -> NEEDS_REVISION
+            "APPROVED", "COMPLETED" -> APPROVED
+            else -> AVAILABLE
+        }
     }
 }
 
