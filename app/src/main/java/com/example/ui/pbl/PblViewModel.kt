@@ -4,7 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.demo.DemoParijotoData
 import com.example.data.demo.PblCurriculumCatalog
+import com.example.data.local.InMemoryDraftKeyValueStore
+import com.example.data.local.LocalPblDraft
+import com.example.data.local.OfflineDraftStore
 import com.example.data.remote.unwrapFirestoreError
+import com.example.data.repository.FirebaseStorageRepository
 import com.example.domain.model.ActivitySubmission
 import com.example.domain.model.ClassMember
 import com.example.domain.model.ClassRoom
@@ -60,8 +64,20 @@ data class PblFlowUiData(
 class PblViewModel @Inject constructor(
     private val pblRepository: PblRepository,
     private val schoolClassRepository: SchoolClassRepository,
-    private val storageRepository: StorageRepository
+    private val storageRepository: StorageRepository,
+    private val offlineDraftStore: OfflineDraftStore
 ) : ViewModel() {
+
+    constructor(
+        pblRepository: PblRepository,
+        schoolClassRepository: SchoolClassRepository,
+        storageRepository: StorageRepository
+    ) : this(
+        pblRepository = pblRepository,
+        schoolClassRepository = schoolClassRepository,
+        storageRepository = storageRepository,
+        offlineDraftStore = OfflineDraftStore(InMemoryDraftKeyValueStore())
+    )
 
     private val activeUser = MutableStateFlow<User?>(null)
     private val selectedClassIdOverride = MutableStateFlow<String?>(null)
@@ -75,6 +91,11 @@ class PblViewModel @Inject constructor(
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
+    private val _pendingSyncCount = MutableStateFlow(0)
+    val pendingSyncCount: StateFlow<Int> = _pendingSyncCount.asStateFlow()
+
+    private val localDraftRevision = MutableStateFlow(0)
+
     private val _uploadedEvidenceByActivity = MutableStateFlow<Map<String, String>>(emptyMap())
     val uploadedEvidenceByActivity: StateFlow<Map<String, String>> =
         _uploadedEvidenceByActivity.asStateFlow()
@@ -84,7 +105,13 @@ class PblViewModel @Inject constructor(
             activeUser.value = user
             selectedClassIdOverride.value = null
             _uploadedEvidenceByActivity.value = emptyMap()
+            _pendingSyncCount.value = offlineDraftStore.getPendingPblDrafts(user.id).size
+            localDraftRevision.value += 1
         }
+    }
+
+    fun reportUploadRejected(reason: String) {
+        _actionMessage.value = reason
     }
 
     fun selectClass(classId: String) {
@@ -214,8 +241,9 @@ class PblViewModel @Inject constructor(
                 baseClassFlow,
                 studentProgressFlow,
                 teacherProgressListFlow,
-                submissionsFlow
-            ) { classSnap, liveStudentProgress, liveTeacherProgressList, allSubmissions ->
+                submissionsFlow,
+                localDraftRevision
+            ) { classSnap, liveStudentProgress, liveTeacherProgressList, allSubmissions, _ ->
                 val selectedCls = classSnap.selectedClass
                 val resolvedConfig = classSnap.rawConfig ?: PblClassConfig(
                     classId = selectedCls?.id.orEmpty(),
@@ -237,10 +265,50 @@ class PblViewModel @Inject constructor(
                     it.id == resolvedConfig.activePhase3DatasetId
                 } ?: availableDatasets.first()
 
-                val classSubmissions = if (selectedCls != null) {
+                val baseSubmissions = if (selectedCls != null) {
                     allSubmissions.filter { it.classId == selectedCls.id }
                 } else {
                     allSubmissions
+                }
+                val pendingLocal = if (user.role == UserRole.STUDENT) {
+                    offlineDraftStore.getPendingPblDrafts(user.id)
+                        .filter { selectedCls == null || it.classId == selectedCls.id }
+                } else emptyList()
+                val classSubmissions = if (pendingLocal.isEmpty()) {
+                    baseSubmissions
+                } else {
+                    val mergedByActivity = baseSubmissions.associateBy { it.activityId }.toMutableMap()
+                    pendingLocal.forEach { draft ->
+                        val remote = mergedByActivity[draft.activityId]
+                        val phaseEnum = runCatching { PBLPhaseType.valueOf(draft.phaseTypeName) }
+                            .getOrDefault(PBLPhaseType.ORIENTATION)
+                        if (remote == null || remote.status != SubmissionStatus.GRADED) {
+                            mergedByActivity[draft.activityId] = ActivitySubmission(
+                                id = "${user.id}_${draft.moduleId}_${draft.activityId}",
+                                studentId = user.id,
+                                teacherId = selectedCls?.teacherId.orEmpty(),
+                                groupId = remote?.groupId,
+                                classId = draft.classId,
+                                moduleId = draft.moduleId,
+                                phaseType = phaseEnum,
+                                activityId = draft.activityId,
+                                title = draft.title,
+                                contentSummary = draft.summary,
+                                evidenceStoragePath = draft.evidenceStoragePath,
+                                claimText = draft.claim,
+                                evidenceText = draft.evidence,
+                                reasoningText = draft.reasoning,
+                                presentationLink = draft.presentationLink,
+                                datasetId = draft.datasetId,
+                                datasetSourceSection = draft.datasetSourceSection,
+                                datasetSourcePage = draft.datasetSourcePage,
+                                workDurationSeconds = draft.workDurationSeconds,
+                                structuredResponses = draft.structuredResponses,
+                                status = if (draft.submitRequested) SubmissionStatus.SUBMITTED else SubmissionStatus.DRAFT
+                            )
+                        }
+                    }
+                    mergedByActivity.values.toList()
                 }
 
                 val activeStudentGroup = if (user.role == UserRole.STUDENT) {
@@ -447,6 +515,35 @@ class PblViewModel @Inject constructor(
                     } else null
                 } else null
 
+                val localDraft = LocalPblDraft(
+                    userId = user.id,
+                    classId = selectedClass.id,
+                    moduleId = moduleId,
+                    phaseTypeName = phaseType.name,
+                    activityId = activityId,
+                    title = submission.title,
+                    summary = submission.contentSummary,
+                    claim = submission.claimText,
+                    evidence = submission.evidenceText,
+                    reasoning = submission.reasoningText,
+                    presentationLink = submission.presentationLink,
+                    evidenceStoragePath = submission.evidenceStoragePath,
+                    datasetId = submission.datasetId,
+                    datasetSourceSection = submission.datasetSourceSection,
+                    datasetSourcePage = submission.datasetSourcePage,
+                    workDurationSeconds = submission.workDurationSeconds,
+                    structuredResponses = cleanResponses,
+                    submitRequested = submit,
+                    reflectionSynthesis = reflection?.synthesisSummary,
+                    reflectionPersonal = reflection?.personalReflection,
+                    reflectionCommitment = reflection?.realActionCommitment,
+                    updatedAtMillis = System.currentTimeMillis(),
+                    pendingSync = true
+                )
+                offlineDraftStore.savePblDraft(localDraft)
+                _pendingSyncCount.value = offlineDraftStore.getPendingPblDrafts(user.id).size
+                localDraftRevision.value += 1
+
                 val result = pblRepository.saveStudentPhaseWork(
                     progress = updatedProgress,
                     submission = submission,
@@ -454,6 +551,9 @@ class PblViewModel @Inject constructor(
                 )
                 _actionMessage.value = result.fold(
                     onSuccess = {
+                        offlineDraftStore.markPblDraftSynced(user.id, activityId)
+                        _pendingSyncCount.value = offlineDraftStore.getPendingPblDrafts(user.id).size
+                        localDraftRevision.value += 1
                         if (submit) {
                             "Fase ${phaseType.phaseNumber} (${phaseType.shortTitle}) berhasil dikirim ke guru."
                         } else {
@@ -461,7 +561,7 @@ class PblViewModel @Inject constructor(
                         }
                     },
                     onFailure = { err ->
-                        "Gagal menyimpan progres PBL: ${err.localizedMessage ?: "Periksa koneksi/izin kelas."}"
+                        "Draf Fase ${phaseType.phaseNumber} disimpan di perangkat dan menunggu sinkronisasi jaringan (${err.localizedMessage ?: "offline"})."
                     }
                 )
             } finally {
@@ -585,14 +685,63 @@ class PblViewModel @Inject constructor(
                     status = subStatus
                 )
 
+                val baseDraftTime = System.currentTimeMillis()
+                offlineDraftStore.savePblDraft(
+                    LocalPblDraft(
+                        userId = user.id,
+                        classId = selectedClass.id,
+                        moduleId = moduleId,
+                        phaseTypeName = PBLPhaseType.PRESENTATION.name,
+                        activityId = cer1Submission.activityId,
+                        title = cer1Submission.title,
+                        summary = cer1Submission.contentSummary,
+                        claim = cer1Submission.claimText,
+                        evidence = cer1Submission.evidenceText,
+                        reasoning = cer1Submission.reasoningText,
+                        presentationLink = cer1Submission.presentationLink,
+                        evidenceStoragePath = cer1Submission.evidenceStoragePath,
+                        structuredResponses = cer1Submission.structuredResponses,
+                        submitRequested = submit,
+                        updatedAtMillis = baseDraftTime,
+                        pendingSync = true
+                    )
+                )
+                offlineDraftStore.savePblDraft(
+                    LocalPblDraft(
+                        userId = user.id,
+                        classId = selectedClass.id,
+                        moduleId = moduleId,
+                        phaseTypeName = PBLPhaseType.PRESENTATION.name,
+                        activityId = cer2Submission.activityId,
+                        title = cer2Submission.title,
+                        summary = cer2Submission.contentSummary,
+                        claim = cer2Submission.claimText,
+                        evidence = cer2Submission.evidenceText,
+                        reasoning = cer2Submission.reasoningText,
+                        presentationLink = cer2Submission.presentationLink,
+                        evidenceStoragePath = cer2Submission.evidenceStoragePath,
+                        structuredResponses = cer2Submission.structuredResponses,
+                        submitRequested = submit,
+                        updatedAtMillis = baseDraftTime,
+                        pendingSync = true
+                    )
+                )
+                _pendingSyncCount.value = offlineDraftStore.getPendingPblDrafts(user.id).size
+                localDraftRevision.value += 1
+
                 val r1 = pblRepository.saveStudentPhaseWork(updatedProgress, cer1Submission)
                 if (r1.isFailure) {
-                    _actionMessage.value = "Gagal menyimpan CER 1: ${r1.exceptionOrNull()?.localizedMessage}"
+                    _actionMessage.value = "CER 1 diamankan di perangkat dan menunggu koneksi: ${r1.exceptionOrNull()?.localizedMessage}"
                     return@launch
                 }
+                offlineDraftStore.markPblDraftSynced(user.id, cer1Submission.activityId)
+                localDraftRevision.value += 1
                 val r2 = pblRepository.saveStudentPhaseWork(updatedProgress, cer2Submission)
                 _actionMessage.value = r2.fold(
                     onSuccess = {
+                        offlineDraftStore.markPblDraftSynced(user.id, cer2Submission.activityId)
+                        _pendingSyncCount.value = offlineDraftStore.getPendingPblDrafts(user.id).size
+                        localDraftRevision.value += 1
                         if (submit) {
                             "CER 1 & CER 2 Fase 4 berhasil dikirim ke guru."
                         } else {
@@ -600,9 +749,116 @@ class PblViewModel @Inject constructor(
                         }
                     },
                     onFailure = { err ->
-                        "Gagal menyimpan CER 2: ${err.localizedMessage ?: "Periksa koneksi."}"
+                        _pendingSyncCount.value = offlineDraftStore.getPendingPblDrafts(user.id).size
+                        localDraftRevision.value += 1
+                        "CER 2 diamankan di perangkat dan menunggu koneksi: ${err.localizedMessage ?: "Periksa koneksi."}"
                     }
                 )
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun syncPendingDrafts() {
+        val user = activeUser.value ?: return
+        val data = (uiState.value as? UiState.Success)?.data ?: return
+        val selectedClass = data.selectedClass
+        if (user.role != UserRole.STUDENT || selectedClass == null || selectedClass.teacherId.isBlank()) {
+            _actionMessage.value = "Gabung ke kelas aktif sebelum menyinkronkan draf lokal."
+            return
+        }
+        val pending = offlineDraftStore.getPendingPblDrafts(user.id)
+        if (pending.isEmpty()) {
+            _pendingSyncCount.value = 0
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                var synced = 0
+                var lastErr: Throwable? = null
+                for (draft in pending) {
+                    val phaseType = runCatching { PBLPhaseType.valueOf(draft.phaseTypeName) }
+                        .getOrDefault(PBLPhaseType.ORIENTATION)
+                    val rawMap = data.progress.phaseStatuses.toMutableMap()
+                    val currentStatus = rawMap[phaseType] ?: PBLPhaseStatus.AVAILABLE
+                    if (currentStatus != PBLPhaseStatus.APPROVED && currentStatus != PBLPhaseStatus.LOCKED) {
+                        rawMap[phaseType] = if (draft.submitRequested) PBLPhaseStatus.SUBMITTED else PBLPhaseStatus.IN_PROGRESS
+                    }
+                    val recalculated = PblStateMachine.recalculatePhaseStatuses(
+                        rawMap,
+                        data.classConfig.prerequisiteMode
+                    )
+                    val progress = data.progress.copy(
+                        id = "${user.id}_${draft.moduleId}",
+                        studentId = user.id,
+                        teacherId = selectedClass.teacherId,
+                        classId = selectedClass.id,
+                        moduleId = draft.moduleId,
+                        studentName = user.displayName,
+                        groupId = data.activeStudentGroup?.id ?: data.progress.groupId,
+                        groupName = data.activeStudentGroup?.name ?: data.progress.groupName,
+                        phaseStatuses = recalculated,
+                        completionPercent = PblStateMachine.calculateCompletionPercent(recalculated),
+                        currentPhase = PblStateMachine.resolveCurrentPhase(recalculated),
+                        isDemoData = false
+                    )
+                    val submission = ActivitySubmission(
+                        id = "${user.id}_${draft.moduleId}_${draft.activityId}",
+                        studentId = user.id,
+                        teacherId = selectedClass.teacherId,
+                        groupId = data.activeStudentGroup?.id ?: data.progress.groupId,
+                        classId = selectedClass.id,
+                        moduleId = draft.moduleId,
+                        phaseType = phaseType,
+                        activityId = draft.activityId,
+                        title = draft.title,
+                        contentSummary = draft.summary,
+                        evidenceStoragePath = draft.evidenceStoragePath,
+                        claimText = draft.claim,
+                        evidenceText = draft.evidence,
+                        reasoningText = draft.reasoning,
+                        presentationLink = draft.presentationLink,
+                        datasetId = draft.datasetId,
+                        datasetSourceSection = draft.datasetSourceSection,
+                        datasetSourcePage = draft.datasetSourcePage,
+                        workDurationSeconds = draft.workDurationSeconds,
+                        structuredResponses = draft.structuredResponses,
+                        status = if (draft.submitRequested) SubmissionStatus.SUBMITTED else SubmissionStatus.DRAFT
+                    )
+                    val reflection = if (draft.submitRequested &&
+                        phaseType == PBLPhaseType.EVALUATION &&
+                        !draft.reflectionPersonal.isNullOrBlank() &&
+                        !draft.reflectionCommitment.isNullOrBlank()
+                    ) {
+                        StudentReflection(
+                            id = "",
+                            studentId = user.id,
+                            teacherId = selectedClass.teacherId,
+                            classId = selectedClass.id,
+                            moduleId = draft.moduleId,
+                            synthesisSummary = draft.reflectionSynthesis.orEmpty(),
+                            personalReflection = draft.reflectionPersonal,
+                            realActionCommitment = draft.reflectionCommitment
+                        )
+                    } else null
+
+                    val res = pblRepository.saveStudentPhaseWork(progress, submission, reflection)
+                    if (res.isSuccess) {
+                        offlineDraftStore.markPblDraftSynced(user.id, draft.activityId)
+                        synced += 1
+                    } else {
+                        lastErr = res.exceptionOrNull()
+                    }
+                }
+                _pendingSyncCount.value = offlineDraftStore.getPendingPblDrafts(user.id).size
+                localDraftRevision.value += 1
+                _actionMessage.value = if (lastErr == null) {
+                    "$synced draf E-LKM lokal berhasil disinkronkan ke server."
+                } else {
+                    "$synced draf tersinkron, sisanya menunggu koneksi: ${lastErr.localizedMessage ?: "coba lagi"}"
+                }
             } finally {
                 _isBusy.value = false
             }
@@ -619,6 +875,13 @@ class PblViewModel @Inject constructor(
     ) {
         if (selectedClass == null) {
             _actionMessage.value = "Gabung ke kelas terlebih dahulu sebelum mengunggah lampiran."
+            return
+        }
+        val validationError = runCatching {
+            FirebaseStorageRepository.validateImageUpload(bytes, contentType)
+        }.exceptionOrNull()
+        if (validationError != null) {
+            _actionMessage.value = validationError.message ?: "Berkas lampiran tidak memenuhi syarat (maks 5 MB)."
             return
         }
         viewModelScope.launch {

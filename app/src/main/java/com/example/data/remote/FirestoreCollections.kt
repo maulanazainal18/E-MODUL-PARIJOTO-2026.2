@@ -19,8 +19,11 @@ object FirestoreCollections {
     const val QUESTIONS = "questions"
     const val ASSESSMENT_ANSWER_KEYS = "assessment_answer_keys"
     const val ASSESSMENT_ATTEMPTS = "assessment_attempts"
+    const val AUDIT_LOGS = "audit_logs"
     const val SKILL_ASSESSMENTS = "skill_assessments"
     const val ATTITUDE_OBSERVATIONS = "attitude_observations"
     const val REFLECTIONS = "reflections"
+    const val DIGITAL_PROJECTS = "digital_projects"
+    const val GRADE_CONFIGS = "grade_configs"
     const val GRADES = "grades"
 }

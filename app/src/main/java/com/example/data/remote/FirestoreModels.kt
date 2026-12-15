@@ -3,13 +3,17 @@ package com.example.data.remote
 import androidx.annotation.Keep
 import com.example.domain.model.ActivitySubmission
 import com.example.domain.model.Assessment
+import com.example.domain.model.AssessmentAnswerKey
 import com.example.domain.model.AssessmentAttempt
 import com.example.domain.model.AssessmentType
+import com.example.domain.model.AttemptAuditEntry
 import com.example.domain.model.AttitudeObservation
 import com.example.domain.model.ClassMember
 import com.example.domain.model.ClassRoom
 import com.example.domain.model.ContentFormat
+import com.example.domain.model.DigitalProject
 import com.example.domain.model.Grade
+import com.example.domain.model.GradeWeightConfig
 import com.example.domain.model.GroupTask
 import com.example.domain.model.GroupTaskStatus
 import com.example.domain.model.Module
@@ -20,8 +24,12 @@ import com.example.domain.model.PBLPhaseType
 import com.example.domain.model.PBLProgress
 import com.example.domain.model.PblClassConfig
 import com.example.domain.model.PblPrerequisiteMode
+import com.example.domain.model.ProjectRevisionEntry
+import com.example.domain.model.Question
+import com.example.domain.model.QuestionType
 import com.example.domain.model.SkillAssessment
 import com.example.domain.model.SourceAttribution
+import com.example.domain.model.Stage7ScoringEngine
 import com.example.domain.model.StudentReflection
 import com.example.domain.model.StudyGroup
 import com.example.domain.model.SubmissionStatus
@@ -33,6 +41,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
+import java.util.Date
 
 @Keep
 @IgnoreExtraProperties
@@ -697,27 +706,219 @@ data class ActivitySubmissionDto(
 data class AssessmentDto(
     @DocumentId val id: String = "",
     val moduleId: String = "",
+    val classId: String = "",
+    val teacherId: String = "",
     val title: String = "",
     val type: String = AssessmentType.PRE_TEST.name,
     val description: String = "",
+    val instructions: String = "",
     val multipleChoiceCount: Long = 10L,
     val essayCount: Long = 2L,
     val durationMinutes: Long = 30L,
+    val timerEnabled: Boolean = true,
     val published: Boolean = true,
-    val allowedUids: List<String> = emptyList()
+    val openAt: Timestamp? = null,
+    val closeAt: Timestamp? = null,
+    val allowRevision: Boolean = false,
+    val singleAttemptOnly: Boolean = true,
+    val allowedUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toDomain(): Assessment = Assessment(
         id = id,
         moduleId = moduleId,
+        classId = classId,
+        teacherId = teacherId,
         title = title,
         type = AssessmentType.fromRaw(type),
         description = description,
+        instructions = instructions.ifBlank {
+            "Baca setiap soal dengan cermat. Jawaban tersimpan otomatis sebagai draf hingga Anda menekan tombol Kumpulkan Final."
+        },
         multipleChoiceCount = multipleChoiceCount.toInt(),
         essayCount = essayCount.toInt(),
         durationMinutes = durationMinutes.toInt(),
+        timerEnabled = timerEnabled,
         published = published,
+        openAtMillis = openAt?.toDate()?.time,
+        closeAtMillis = closeAt?.toDate()?.time,
+        allowRevision = allowRevision,
+        singleAttemptOnly = singleAttemptOnly,
+        allowedUids = allowedUids,
         isDemoData = false
     )
+
+    companion object {
+        fun toCreateMap(assessment: Assessment): Map<String, Any?> = mapOf(
+            "moduleId" to assessment.moduleId,
+            "classId" to assessment.classId,
+            "teacherId" to assessment.teacherId,
+            "title" to assessment.title.trim(),
+            "type" to assessment.type.name,
+            "description" to assessment.description.trim(),
+            "instructions" to assessment.instructions.trim(),
+            "multipleChoiceCount" to assessment.multipleChoiceCount,
+            "essayCount" to assessment.essayCount,
+            "durationMinutes" to assessment.durationMinutes,
+            "timerEnabled" to assessment.timerEnabled,
+            "published" to assessment.published,
+            "openAt" to assessment.openAtMillis?.let { Timestamp(Date(it)) },
+            "closeAt" to assessment.closeAtMillis?.let { Timestamp(Date(it)) },
+            "allowRevision" to assessment.allowRevision,
+            "singleAttemptOnly" to assessment.singleAttemptOnly,
+            "allowedUids" to assessment.allowedUids.distinct(),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        fun toUpdateMap(assessment: Assessment): Map<String, Any?> = mapOf(
+            "title" to assessment.title.trim(),
+            "type" to assessment.type.name,
+            "description" to assessment.description.trim(),
+            "instructions" to assessment.instructions.trim(),
+            "multipleChoiceCount" to assessment.multipleChoiceCount,
+            "essayCount" to assessment.essayCount,
+            "durationMinutes" to assessment.durationMinutes,
+            "timerEnabled" to assessment.timerEnabled,
+            "published" to assessment.published,
+            "openAt" to assessment.openAtMillis?.let { Timestamp(Date(it)) },
+            "closeAt" to assessment.closeAtMillis?.let { Timestamp(Date(it)) },
+            "allowRevision" to assessment.allowRevision,
+            "singleAttemptOnly" to assessment.singleAttemptOnly,
+            "allowedUids" to assessment.allowedUids.distinct(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class QuestionDto(
+    @DocumentId val id: String = "",
+    val assessmentId: String = "",
+    val teacherId: String = "",
+    val order: Long = 1L,
+    val type: String = QuestionType.MULTIPLE_CHOICE.name,
+    val prompt: String = "",
+    val options: List<String> = emptyList(),
+    val essayRubricText: String = "",
+    val topicTag: String = "",
+    val maxScore: Long = 10L,
+    val allowedUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): Question = Question(
+        id = id,
+        assessmentId = assessmentId,
+        teacherId = teacherId,
+        order = order.toInt(),
+        type = QuestionType.fromRaw(type),
+        prompt = prompt,
+        options = options,
+        essayRubricText = essayRubricText,
+        topicTag = topicTag,
+        maxScore = maxScore.toInt(),
+        allowedUids = allowedUids
+    )
+
+    companion object {
+        fun toCreateMap(question: Question): Map<String, Any> = mapOf(
+            "assessmentId" to question.assessmentId,
+            "teacherId" to question.teacherId,
+            "order" to question.order,
+            "type" to question.type.name,
+            "prompt" to question.prompt.trim(),
+            "options" to question.options.take(5),
+            "essayRubricText" to question.essayRubricText.trim(),
+            "topicTag" to question.topicTag.trim(),
+            "maxScore" to question.maxScore,
+            "allowedUids" to question.allowedUids.distinct(),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        fun toUpdateMap(question: Question): Map<String, Any> = mapOf(
+            "order" to question.order,
+            "type" to question.type.name,
+            "prompt" to question.prompt.trim(),
+            "options" to question.options.take(5),
+            "essayRubricText" to question.essayRubricText.trim(),
+            "topicTag" to question.topicTag.trim(),
+            "maxScore" to question.maxScore,
+            "allowedUids" to question.allowedUids.distinct(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AssessmentAnswerKeyDto(
+    @DocumentId val id: String = "",
+    val assessmentId: String = "",
+    val teacherId: String = "",
+    val mcKeys: Map<String, String> = emptyMap(),
+    val essayModelGuides: Map<String, String> = emptyMap(),
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): AssessmentAnswerKey = AssessmentAnswerKey(
+        assessmentId = assessmentId.ifBlank { id },
+        teacherId = teacherId,
+        mcKeys = mcKeys,
+        essayModelGuides = essayModelGuides,
+        updatedAtMillis = updatedAt?.toDate()?.time ?: 0L
+    )
+
+    companion object {
+        fun toUpsertMap(answerKey: AssessmentAnswerKey): Map<String, Any> = mapOf(
+            "assessmentId" to answerKey.assessmentId,
+            "teacherId" to answerKey.teacherId,
+            "mcKeys" to answerKey.mcKeys,
+            "essayModelGuides" to answerKey.essayModelGuides,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AttemptAuditEntryDto(
+    @DocumentId val id: String = "",
+    val attemptId: String = "",
+    val assessmentId: String = "",
+    val actorId: String = "",
+    val actorName: String = "",
+    val actorRole: String = UserRole.STUDENT.name,
+    val action: String = "",
+    val details: String = "",
+    @ServerTimestamp val timestamp: Timestamp? = null
+) {
+    fun toDomain(): AttemptAuditEntry = AttemptAuditEntry(
+        id = id,
+        attemptId = attemptId,
+        assessmentId = assessmentId,
+        actorId = actorId,
+        actorName = actorName,
+        actorRole = UserRole.fromRaw(actorRole) ?: UserRole.STUDENT,
+        action = action,
+        details = details,
+        timestampMillis = timestamp?.toDate()?.time ?: 0L
+    )
+
+    companion object {
+        fun toCreateMap(entry: AttemptAuditEntry): Map<String, Any> = mapOf(
+            "attemptId" to entry.attemptId,
+            "assessmentId" to entry.assessmentId,
+            "actorId" to entry.actorId,
+            "actorName" to entry.actorName.trim(),
+            "actorRole" to entry.actorRole.name,
+            "action" to entry.action,
+            "details" to entry.details.trim().take(500),
+            "timestamp" to FieldValue.serverTimestamp()
+        )
+    }
 }
 
 @Keep
@@ -726,13 +927,25 @@ data class AssessmentAttemptDto(
     @DocumentId val id: String = "",
     val assessmentId: String = "",
     val studentId: String = "",
+    val studentName: String = "",
     val teacherId: String = "",
     val classId: String = "",
     val answers: Map<String, String> = emptyMap(),
+    val essayRubricScores: Map<String, Long> = emptyMap(),
+    val essayFeedbacks: Map<String, String> = emptyMap(),
+    val mcCorrectCount: Long = 0L,
+    val mcTotalQuestions: Long = 0L,
     val mcAutoScore: Long = 0L,
     val essayScore: Long = 0L,
     val totalScore: Long = 0L,
-    val status: String = SubmissionStatus.SUBMITTED.name,
+    val scorePublished: Boolean = false,
+    val revisionAllowed: Boolean = false,
+    val teacherFeedback: String = "",
+    val status: String = SubmissionStatus.DRAFT.name,
+    val startedAt: Timestamp? = null,
+    val submittedAt: Timestamp? = null,
+    val gradedAt: Timestamp? = null,
+    val publishedAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -740,16 +953,105 @@ data class AssessmentAttemptDto(
         id = id,
         assessmentId = assessmentId,
         studentId = studentId,
+        studentName = studentName,
         teacherId = teacherId,
         classId = classId,
         answers = answers,
+        essayRubricScores = essayRubricScores.mapValues { it.value.toInt() },
+        essayFeedbacks = essayFeedbacks,
+        mcCorrectCount = mcCorrectCount.toInt(),
+        mcTotalQuestions = mcTotalQuestions.toInt(),
         mcAutoScore = mcAutoScore.toInt(),
         essayScore = essayScore.toInt(),
         totalScore = totalScore.toInt(),
+        scorePublished = scorePublished,
         status = SubmissionStatus.fromRaw(status),
-        submittedAtMillis = (updatedAt ?: createdAt)?.toDate()?.time ?: 0L,
+        teacherFeedback = teacherFeedback,
+        startedAtMillis = (startedAt ?: createdAt)?.toDate()?.time ?: 0L,
+        submittedAtMillis = (submittedAt ?: updatedAt ?: createdAt)?.toDate()?.time ?: 0L,
+        gradedAtMillis = gradedAt?.toDate()?.time ?: 0L,
+        publishedAtMillis = publishedAt?.toDate()?.time ?: 0L,
+        revisionAllowed = revisionAllowed,
         isDemoData = false
     )
+
+    companion object {
+        fun toStudentCreateMap(attempt: AssessmentAttempt, isFinalSubmit: Boolean): Map<String, Any> = buildMap {
+            put("assessmentId", attempt.assessmentId)
+            put("studentId", attempt.studentId)
+            put("studentName", attempt.studentName.trim())
+            put("teacherId", attempt.teacherId)
+            put("classId", attempt.classId)
+            put("answers", attempt.answers)
+            put("essayRubricScores", emptyMap<String, Long>())
+            put("essayFeedbacks", emptyMap<String, String>())
+            put("mcCorrectCount", 0)
+            put("mcTotalQuestions", 0)
+            put("mcAutoScore", 0)
+            put("essayScore", 0)
+            put("totalScore", 0)
+            put("scorePublished", false)
+            put("revisionAllowed", false)
+            put("teacherFeedback", "")
+            put("status", if (isFinalSubmit) SubmissionStatus.SUBMITTED.name else SubmissionStatus.DRAFT.name)
+            if (isFinalSubmit) {
+                put("submittedAt", FieldValue.serverTimestamp())
+            }
+            put("createdAt", FieldValue.serverTimestamp())
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+
+        fun toStudentUpdateMap(
+            studentName: String,
+            answers: Map<String, String>,
+            nextStatus: SubmissionStatus
+        ): Map<String, Any> = buildMap {
+            put("studentName", studentName.trim())
+            put("answers", answers)
+            put("status", nextStatus.name)
+            if (nextStatus == SubmissionStatus.SUBMITTED) {
+                put("submittedAt", FieldValue.serverTimestamp())
+            }
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+
+        fun toTeacherGradeMap(
+            mcCorrectCount: Int,
+            mcTotalQuestions: Int,
+            mcAutoScore: Int,
+            essayRubricScores: Map<String, Int>,
+            essayFeedbacks: Map<String, String>,
+            essayScore: Int,
+            totalScore: Int,
+            teacherFeedback: String,
+            publishScore: Boolean
+        ): Map<String, Any> = buildMap {
+            put("mcCorrectCount", mcCorrectCount)
+            put("mcTotalQuestions", mcTotalQuestions)
+            put("mcAutoScore", mcAutoScore)
+            put("essayRubricScores", essayRubricScores)
+            put("essayFeedbacks", essayFeedbacks)
+            put("essayScore", essayScore)
+            put("totalScore", totalScore)
+            put("scorePublished", publishScore)
+            put("revisionAllowed", false)
+            put("teacherFeedback", teacherFeedback.trim())
+            put("status", SubmissionStatus.GRADED.name)
+            put("gradedAt", FieldValue.serverTimestamp())
+            if (publishScore) {
+                put("publishedAt", FieldValue.serverTimestamp())
+            }
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+
+        fun toTeacherRevisionMap(teacherNote: String): Map<String, Any> = mapOf(
+            "status" to SubmissionStatus.NEEDS_REVISION.name,
+            "revisionAllowed" to true,
+            "scorePublished" to false,
+            "teacherFeedback" to teacherNote.trim(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
 }
 
 @Keep
@@ -757,28 +1059,80 @@ data class AssessmentAttemptDto(
 data class SkillAssessmentDto(
     @DocumentId val id: String = "",
     val studentId: String = "",
+    val studentName: String = "",
     val teacherId: String = "",
     val classId: String = "",
+    val moduleId: String = "modul_parijoto_fase_e",
     val inquiryScore: Long = 1L,
-    val cerScore: Long = 1L,
-    val campaignScore: Long = 1L,
-    val averageScore: Double = 1.0,
+    val inquiryNote: String = "",
+    val conservationSolutionScore: Long = 1L,
+    val conservationSolutionNote: String = "",
+    val synthesisConclusionScore: Long = 1L,
+    val synthesisConclusionNote: String = "",
+    val totalRawScore: Long = 3L,
+    val averageScore: Double = 25.0,
     val feedback: String = "",
+    val published: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun toDomain(): SkillAssessment = SkillAssessment(
-        id = id,
-        studentId = studentId,
-        teacherId = teacherId,
-        classId = classId,
-        inquiryScore = inquiryScore.toInt(),
-        cerScore = cerScore.toInt(),
-        campaignScore = campaignScore.toInt(),
-        averageScore = averageScore,
-        feedback = feedback,
-        isDemoData = false
-    )
+    fun toDomain(): SkillAssessment {
+        val s1 = inquiryScore.toInt().coerceIn(1, 4)
+        val s2 = conservationSolutionScore.toInt().coerceIn(1, 4)
+        val s3 = synthesisConclusionScore.toInt().coerceIn(1, 4)
+        val computedTotal = s1 + s2 + s3
+        val computedAverage = Stage7ScoringEngine.computeSkillScorePercent(s1, s2, s3)
+        return SkillAssessment(
+            id = id,
+            studentId = studentId,
+            studentName = studentName,
+            teacherId = teacherId,
+            classId = classId,
+            moduleId = moduleId.ifBlank { "modul_parijoto_fase_e" },
+            inquiryScore = s1,
+            inquiryNote = inquiryNote,
+            conservationSolutionScore = s2,
+            conservationSolutionNote = conservationSolutionNote,
+            synthesisConclusionScore = s3,
+            synthesisConclusionNote = synthesisConclusionNote,
+            totalRawScore = if (totalRawScore > 0) totalRawScore.toInt() else computedTotal,
+            averageScore = if (averageScore >= 25.0) averageScore else computedAverage,
+            feedback = feedback,
+            published = published,
+            updatedAtMillis = (updatedAt ?: createdAt)?.toDate()?.time ?: 0L,
+            isDemoData = false
+        )
+    }
+
+    companion object {
+        fun toUpsertMap(assessment: SkillAssessment, isCreate: Boolean): Map<String, Any> = buildMap {
+            val s1 = Stage7ScoringEngine.validateSkillAspectScore(assessment.inquiryScore)
+            val s2 = Stage7ScoringEngine.validateSkillAspectScore(assessment.conservationSolutionScore)
+            val s3 = Stage7ScoringEngine.validateSkillAspectScore(assessment.synthesisConclusionScore)
+            val total = s1 + s2 + s3
+            val avg = Stage7ScoringEngine.computeSkillScorePercent(s1, s2, s3)
+
+            put("studentId", assessment.studentId)
+            put("studentName", assessment.studentName.trim())
+            put("teacherId", assessment.teacherId)
+            put("classId", assessment.classId)
+            put("moduleId", assessment.moduleId.ifBlank { "modul_parijoto_fase_e" })
+            put("inquiryScore", s1)
+            put("inquiryNote", assessment.inquiryNote.trim())
+            put("conservationSolutionScore", s2)
+            put("conservationSolutionNote", assessment.conservationSolutionNote.trim())
+            put("synthesisConclusionScore", s3)
+            put("synthesisConclusionNote", assessment.synthesisConclusionNote.trim())
+            put("totalRawScore", total)
+            put("averageScore", avg)
+            put("feedback", assessment.feedback.trim())
+            put("published", assessment.published)
+            if (isCreate) {
+                put("createdAt", FieldValue.serverTimestamp())
+            }
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+    }
 }
 
 @Keep
@@ -786,24 +1140,260 @@ data class SkillAssessmentDto(
 data class AttitudeObservationDto(
     @DocumentId val id: String = "",
     val studentId: String = "",
+    val studentName: String = "",
     val teacherId: String = "",
     val classId: String = "",
+    val moduleId: String = "modul_parijoto_fase_e",
     val collaborationScore: Long = 1L,
+    val collaborationNote: String = "",
     val natureEthicsFaithScore: Long = 1L,
+    val natureEthicsFaithNote: String = "",
     val observationNote: String = "",
+    val published: Boolean = false,
+    val publishedAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toDomain(): AttitudeObservation = AttitudeObservation(
         id = id,
         studentId = studentId,
+        studentName = studentName,
         teacherId = teacherId,
         classId = classId,
-        collaborationScore = collaborationScore.toInt(),
-        natureEthicsFaithScore = natureEthicsFaithScore.toInt(),
+        moduleId = moduleId.ifBlank { "modul_parijoto_fase_e" },
+        collaborationScore = collaborationScore.toInt().coerceIn(1, 4),
+        collaborationNote = collaborationNote,
+        natureEthicsFaithScore = natureEthicsFaithScore.toInt().coerceIn(1, 4),
+        natureEthicsFaithNote = natureEthicsFaithNote,
         observationNote = observationNote,
+        published = published,
+        publishedAtMillis = publishedAt?.toDate()?.time ?: 0L,
+        updatedAtMillis = (updatedAt ?: createdAt)?.toDate()?.time ?: 0L,
         isDemoData = false
     )
+
+    companion object {
+        fun toUpsertMap(obs: AttitudeObservation, isCreate: Boolean): Map<String, Any> = buildMap {
+            val c = Stage7ScoringEngine.validateAttitudeScore(obs.collaborationScore)
+            val f = Stage7ScoringEngine.validateAttitudeScore(obs.natureEthicsFaithScore)
+            put("studentId", obs.studentId)
+            put("studentName", obs.studentName.trim())
+            put("teacherId", obs.teacherId)
+            put("classId", obs.classId)
+            put("moduleId", obs.moduleId.ifBlank { "modul_parijoto_fase_e" })
+            put("collaborationScore", c)
+            put("collaborationNote", obs.collaborationNote.trim())
+            put("natureEthicsFaithScore", f)
+            put("natureEthicsFaithNote", obs.natureEthicsFaithNote.trim())
+            put("observationNote", obs.observationNote.trim())
+            put("published", obs.published)
+            if (obs.published) {
+                put("publishedAt", FieldValue.serverTimestamp())
+            }
+            if (isCreate) {
+                put("createdAt", FieldValue.serverTimestamp())
+            }
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class DigitalProjectDto(
+    @DocumentId val id: String = "",
+    val studentId: String = "",
+    val studentName: String = "",
+    val teacherId: String = "",
+    val classId: String = "",
+    val moduleId: String = "modul_parijoto_fase_e",
+    val title: String = "",
+    val problemStatement: String = "",
+    val claimText: String = "",
+    val evidenceText: String = "",
+    val reasoningText: String = "",
+    val callToAction: String = "",
+    val captionText: String = "",
+    val mediaType: String = "Poster / Infografis Digital",
+    val storagePath: String = "",
+    val externalLink: String = "",
+    val referenceSources: String = "",
+    val status: String = SubmissionStatus.DRAFT.name,
+    val score: Long? = null,
+    val scorePublished: Boolean = false,
+    val teacherFeedback: String = "",
+    val revisionHistory: List<Map<String, Any?>> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): DigitalProject = DigitalProject(
+        id = id,
+        studentId = studentId,
+        studentName = studentName,
+        teacherId = teacherId,
+        classId = classId,
+        moduleId = moduleId.ifBlank { "modul_parijoto_fase_e" },
+        title = title,
+        problemStatement = problemStatement,
+        claimText = claimText,
+        evidenceText = evidenceText,
+        reasoningText = reasoningText,
+        callToAction = callToAction,
+        captionText = captionText,
+        mediaType = mediaType.ifBlank { "Poster / Infografis Digital" },
+        storagePath = storagePath.ifBlank { null },
+        externalLink = externalLink.ifBlank { null },
+        referenceSources = referenceSources,
+        status = SubmissionStatus.fromRaw(status),
+        score = score?.toInt(),
+        scorePublished = scorePublished,
+        teacherFeedback = teacherFeedback,
+        revisionHistory = revisionHistory.mapIndexed { idx, raw ->
+            ProjectRevisionEntry(
+                version = (raw["version"] as? Number)?.toInt() ?: (idx + 1),
+                actorRole = if ((raw["actorRole"] as? String) == UserRole.TEACHER.name) UserRole.TEACHER else UserRole.STUDENT,
+                actorName = (raw["actorName"] as? String).orEmpty(),
+                actionLabel = (raw["actionLabel"] as? String) ?: (raw["action"] as? String).orEmpty(),
+                note = (raw["note"] as? String).orEmpty(),
+                timestampMillis = (raw["timestampMillis"] as? Number)?.toLong() ?: 0L
+            )
+        },
+        updatedAtMillis = (updatedAt ?: createdAt)?.toDate()?.time ?: 0L,
+        isDemoData = false
+    )
+
+    companion object {
+        fun revisionListToMaps(entries: List<ProjectRevisionEntry>): List<Map<String, Any>> =
+            entries.takeLast(25).map { entry ->
+                mapOf(
+                    "version" to entry.version,
+                    "actorRole" to entry.actorRole.name,
+                    "actorName" to entry.actorName.trim(),
+                    "actionLabel" to entry.actionLabel.trim(),
+                    "note" to entry.note.trim(),
+                    "timestampMillis" to entry.timestampMillis
+                )
+            }
+
+        fun toStudentCreateMap(
+            project: DigitalProject,
+            nextStatus: SubmissionStatus,
+            history: List<ProjectRevisionEntry>
+        ): Map<String, Any> = buildMap {
+            put("studentId", project.studentId)
+            put("studentName", project.studentName.trim())
+            put("teacherId", project.teacherId)
+            put("classId", project.classId)
+            put("moduleId", project.moduleId.ifBlank { "modul_parijoto_fase_e" })
+            put("title", project.title.trim())
+            put("problemStatement", project.problemStatement.trim())
+            put("claimText", project.claimText.trim())
+            put("evidenceText", project.evidenceText.trim())
+            put("reasoningText", project.reasoningText.trim())
+            put("callToAction", project.callToAction.trim())
+            put("captionText", project.captionText.trim())
+            put("mediaType", project.mediaType.trim().ifBlank { "Poster / Infografis Digital" })
+            put("storagePath", project.storagePath.orEmpty().trim())
+            put("externalLink", project.externalLink.orEmpty().trim())
+            put("referenceSources", project.referenceSources.trim())
+            put("status", nextStatus.name)
+            put("scorePublished", false)
+            put("teacherFeedback", "")
+            put("revisionHistory", revisionListToMaps(history))
+            put("createdAt", FieldValue.serverTimestamp())
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+
+        fun toStudentUpdateMap(
+            project: DigitalProject,
+            nextStatus: SubmissionStatus,
+            history: List<ProjectRevisionEntry>
+        ): Map<String, Any> = mapOf(
+            "studentName" to project.studentName.trim(),
+            "title" to project.title.trim(),
+            "problemStatement" to project.problemStatement.trim(),
+            "claimText" to project.claimText.trim(),
+            "evidenceText" to project.evidenceText.trim(),
+            "reasoningText" to project.reasoningText.trim(),
+            "callToAction" to project.callToAction.trim(),
+            "captionText" to project.captionText.trim(),
+            "mediaType" to project.mediaType.trim().ifBlank { "Poster / Infografis Digital" },
+            "storagePath" to project.storagePath.orEmpty().trim(),
+            "externalLink" to project.externalLink.orEmpty().trim(),
+            "referenceSources" to project.referenceSources.trim(),
+            "status" to nextStatus.name,
+            "revisionHistory" to revisionListToMaps(history),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        fun toTeacherReviewMap(
+            status: SubmissionStatus,
+            score: Int?,
+            scorePublished: Boolean,
+            teacherFeedback: String,
+            history: List<ProjectRevisionEntry>
+        ): Map<String, Any?> = mapOf(
+            "status" to status.name,
+            "score" to score,
+            "scorePublished" to scorePublished,
+            "teacherFeedback" to teacherFeedback.trim(),
+            "revisionHistory" to revisionListToMaps(history),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class GradeWeightConfigDto(
+    @DocumentId val id: String = "",
+    val classId: String = "",
+    val teacherId: String = "",
+    val moduleId: String = "modul_parijoto_fase_e",
+    @get:PropertyName("isConfigured") @set:PropertyName("isConfigured")
+    var isConfigured: Boolean = false,
+    val knowledgeWeightPercent: Long = 0L,
+    val skillWeightPercent: Long = 0L,
+    val projectWeightPercent: Long = 0L,
+    val attitudeWeightPercent: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): GradeWeightConfig = GradeWeightConfig(
+        classId = classId.ifBlank { id },
+        teacherId = teacherId,
+        moduleId = moduleId.ifBlank { "modul_parijoto_fase_e" },
+        isConfigured = isConfigured,
+        knowledgeWeightPercent = knowledgeWeightPercent.toInt(),
+        skillWeightPercent = skillWeightPercent.toInt(),
+        projectWeightPercent = projectWeightPercent.toInt(),
+        attitudeWeightPercent = attitudeWeightPercent.toInt(),
+        updatedAtMillis = (updatedAt ?: createdAt)?.toDate()?.time ?: 0L
+    )
+
+    companion object {
+        fun toCreateMap(config: GradeWeightConfig): Map<String, Any> = mapOf(
+            "classId" to config.classId,
+            "teacherId" to config.teacherId,
+            "moduleId" to config.moduleId,
+            "isConfigured" to config.isConfigured,
+            "knowledgeWeightPercent" to config.knowledgeWeightPercent,
+            "skillWeightPercent" to config.skillWeightPercent,
+            "projectWeightPercent" to config.projectWeightPercent,
+            "attitudeWeightPercent" to config.attitudeWeightPercent,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        fun toUpdateMap(config: GradeWeightConfig): Map<String, Any> = mapOf(
+            "isConfigured" to config.isConfigured,
+            "knowledgeWeightPercent" to config.knowledgeWeightPercent,
+            "skillWeightPercent" to config.skillWeightPercent,
+            "projectWeightPercent" to config.projectWeightPercent,
+            "attitudeWeightPercent" to config.attitudeWeightPercent,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
 }
 
 @Keep
@@ -845,6 +1435,13 @@ data class StudentReflectionDto(
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
+
+        fun toUpdateMap(reflection: StudentReflection): Map<String, Any> = mapOf(
+            "synthesisSummary" to reflection.synthesisSummary,
+            "personalReflection" to reflection.personalReflection,
+            "realActionCommitment" to reflection.realActionCommitment,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
     }
 }
 
@@ -881,8 +1478,35 @@ data class GradeDto(
         attitudeAverage = attitudeAverage,
         projectScore = projectScore?.toInt(),
         finalNumericGrade = finalNumericGrade,
-        predicate = predicate,
+        predicate = predicate.ifBlank { "Bobot belum ditentukan guru" },
         teacherNote = teacherNote,
         isDemoData = false
     )
+
+    companion object {
+        fun computePredicate(score: Double): String = when {
+            score >= 90.0 -> "A (Sangat Baik)"
+            score >= 80.0 -> "B (Baik)"
+            score >= 70.0 -> "C (Cukup)"
+            else -> "D (Perlu Bimbingan)"
+        }
+
+        fun toUpsertMap(grade: Grade): Map<String, Any?> = buildMap {
+            put("studentId", grade.studentId)
+            put("teacherId", grade.teacherId)
+            put("classId", grade.classId)
+            put("moduleId", grade.moduleId)
+            if (grade.preTestScore != null) put("preTestScore", grade.preTestScore)
+            if (grade.activity1Score != null) put("activity1Score", grade.activity1Score)
+            if (grade.activity2Score != null) put("activity2Score", grade.activity2Score)
+            if (grade.postTestScore != null) put("postTestScore", grade.postTestScore)
+            if (grade.skillAverage != null) put("skillAverage", grade.skillAverage)
+            if (grade.attitudeAverage != null) put("attitudeAverage", grade.attitudeAverage)
+            if (grade.projectScore != null) put("projectScore", grade.projectScore)
+            put("finalNumericGrade", grade.finalNumericGrade)
+            put("predicate", grade.predicate)
+            put("teacherNote", grade.teacherNote.trim())
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+    }
 }

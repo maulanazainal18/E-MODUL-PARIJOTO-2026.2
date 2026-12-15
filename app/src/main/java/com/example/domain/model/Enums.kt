@@ -97,15 +97,24 @@ enum class ContentFormat(val labelId: String) {
     INTERACTIVE_DIGITAL("Materi Digital Interaktif")
 }
 
-enum class AssessmentType(val labelId: String) {
-    PRE_TEST("Pre-Test"),
-    ACTIVITY_1_PRACTICE("Latihan Aktivitas 1"),
-    ACTIVITY_2_PRACTICE("Latihan Aktivitas 2"),
-    POST_TEST("Post-Test");
+enum class AssessmentType(
+    val labelId: String,
+    val expectedMcCount: Int,
+    val expectedEssayCount: Int
+) {
+    PRE_TEST("Pre-Test", 10, 2),
+    ACTIVITY_1_PRACTICE("Latihan Aktivitas 1", 5, 0),
+    ACTIVITY_2_PRACTICE("Latihan Aktivitas 2", 5, 0),
+    POST_TEST("Post-Test", 10, 2);
 
     companion object {
-        fun fromRaw(raw: String?): AssessmentType =
-            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: PRE_TEST
+        fun fromRaw(raw: String?): AssessmentType = when (raw?.trim()?.uppercase()) {
+            "PRE_TEST" -> PRE_TEST
+            "ACTIVITY_1_PRACTICE", "PRACTICE_ACTIVITY_1" -> ACTIVITY_1_PRACTICE
+            "ACTIVITY_2_PRACTICE", "PRACTICE_ACTIVITY_2" -> ACTIVITY_2_PRACTICE
+            "POST_TEST" -> POST_TEST
+            else -> PRE_TEST
+        }
     }
 }
 
@@ -131,13 +140,48 @@ enum class SubmissionStatus(val labelId: String) {
     }
 }
 
-enum class SkillAspect(val title: String, val maxScale: Int = 4) {
-    INQUIRY_AND_DATA_ANALYSIS("Penyelidikan & Analisis Data Mikroklimat"),
-    CER_SCIENTIFIC_ARGUMENTATION("Argumentasi Ilmiah Claim–Evidence–Reasoning"),
-    CONSERVATION_CAMPAIGN_DESIGN("Pengembangan Proyek Kampanye Digital")
+enum class SkillAspect(
+    val title: String,
+    val descriptor: String,
+    val maxScale: Int = 4
+) {
+    INQUIRY_SKILL(
+        title = "Keterampilan penyelidikan",
+        descriptor = "Kualitas literatur, pengolahan data, dan kedalaman analisis."
+    ),
+    CONSERVATION_SOLUTION(
+        title = "Rumusan solusi konservasi",
+        descriptor = "Rasionalitas, inovasi, relevansi ekofisiologi, dan aplikabilitas."
+    ),
+    SYNTHESIS_CONCLUSION(
+        title = "Sintesis dan kesimpulan",
+        descriptor = "Kemampuan menghubungkan etnosains, data, dan ekologi."
+    )
 }
 
-enum class AttitudeIndicator(val title: String, val maxScale: Int = 4) {
-    COLLABORATION("Kolaborasi dalam Kelompok PBL"),
-    FAITH_AND_PIETY_NATURE_ETHICS("Keimanan, Ketakwaan & Akhlak terhadap Alam")
+enum class AttitudeIndicator(
+    val title: String,
+    val descriptor: String,
+    val maxScale: Int = 4
+) {
+    COLLABORATION(
+        title = "Kolaborasi",
+        descriptor = "Bekerja sama, berbagi peran aktif, dan bertanggung jawab dalam kelompok belajar PBL."
+    ),
+    FAITH_AND_PIETY_NATURE_ETHICS(
+        title = "Keimanan dan ketakwaan kepada Tuhan Yang Maha Esa (akhlak terhadap alam)",
+        descriptor = "Menunjukkan rasa syukur atas keanekaragaman hayati ciptaan Tuhan serta menjaga kelestarian alam."
+    )
+}
+
+enum class AttitudeScale(val score: Int, val labelId: String) {
+    ALWAYS(4, "Selalu"),
+    OFTEN(3, "Sering"),
+    SOMETIMES(2, "Kadang-kadang"),
+    NEVER(1, "Tidak Pernah");
+
+    companion object {
+        fun fromScore(score: Int): AttitudeScale =
+            entries.firstOrNull { it.score == score } ?: SOMETIMES
+    }
 }

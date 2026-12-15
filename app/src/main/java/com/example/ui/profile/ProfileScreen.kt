@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Card
@@ -44,6 +45,7 @@ import com.example.ui.common.SecondaryButton
 fun ProfileScreen(
     user: User,
     onSignOutClick: () -> Unit,
+    onOpenAboutClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -225,6 +227,14 @@ fun ProfileScreen(
                 )
             }
         }
+
+        SecondaryButton(
+            text = "Tentang Aplikasi & Atribusi Modul",
+            onClick = onOpenAboutClick,
+            leadingIcon = Icons.Default.Info,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "open_about_button"
+        )
 
         SecondaryButton(
             text = "Keluar dari Akun Google",

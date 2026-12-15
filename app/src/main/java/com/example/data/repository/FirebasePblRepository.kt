@@ -22,6 +22,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -282,9 +284,63 @@ class FirebasePblRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (isOfflineFirestoreError(e)) {
+                return queueStudentPhaseWorkOffline(progress, submission, reflection, path)
+            }
             handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
+    }
+
+    private suspend fun queueStudentPhaseWorkOffline(
+        progress: PBLProgress,
+        submission: ActivitySubmission,
+        reflection: StudentReflection?,
+        path: String
+    ): Result<Unit> {
+        return try {
+            val progDocId = "${progress.studentId}_${progress.moduleId}"
+            val subDocId = submission.id.ifBlank {
+                "${submission.studentId}_${submission.moduleId}_${submission.activityId}"
+            }
+            val progRef = db.collection(FirestoreCollections.PBL_PROGRESS).document(progDocId)
+            val subRef = db.collection(FirestoreCollections.SUBMISSIONS).document(subDocId)
+            val progSnap = runCatching { progRef.get(Source.CACHE).await() }.getOrNull()
+            val subSnap = runCatching { subRef.get(Source.CACHE).await() }.getOrNull()
+
+            val batch = db.batch()
+            if (subSnap != null && subSnap.exists()) {
+                batch.update(subRef, ActivitySubmissionDto.toStudentUpdateMap(submission))
+            } else {
+                batch.set(subRef, ActivitySubmissionDto.toCreateMap(submission))
+            }
+            if (progSnap != null && progSnap.exists()) {
+                batch.update(progRef, PBLProgressDto.toUpdateMap(progress))
+            } else {
+                batch.set(progRef, PBLProgressDto.toCreateMap(progress))
+            }
+            if (reflection != null && submission.status == SubmissionStatus.SUBMITTED) {
+                val reflRef = db.collection(FirestoreCollections.REFLECTIONS)
+                    .document("${progress.studentId}_${progress.moduleId}_${System.currentTimeMillis()}")
+                batch.set(reflRef, StudentReflectionDto.toCreateMap(reflection))
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (offlineErr: Exception) {
+            handleFirestoreError(offlineErr, OperationType.WRITE, path)
+            Result.failure(offlineErr)
+        }
+    }
+
+    private fun isOfflineFirestoreError(error: Throwable): Boolean {
+        return generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .any {
+                it.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                    it.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+            }
     }
 
     override suspend fun reviewSubmissionAndPhase(

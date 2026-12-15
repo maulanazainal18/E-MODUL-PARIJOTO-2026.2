@@ -599,11 +599,32 @@ test("Student join class flow: approved students join via valid code, duplicates
 
 test("Approved teacher & student isolation works for PBL progress, submissions, grades, and answer keys", async () => {
   await seedUsers();
+  const seedPast = new Date(Date.now() - 15000);
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await db.collection("assessment_answer_keys").doc("pre_test_parijoto").set({
+    await db.collection("classes").doc("class_x1").set({
+      schoolId: "sma_1",
+      name: "X-1 Biologi Uji",
+      description: "Kelas Uji Isolasi",
+      classCode: "UJIX1",
+      gradeLevel: "Kelas X",
+      fase: "Fase E",
       teacherId: TEACHER_1_UID,
-      keys: { q1: "A" },
+      teacherName: "Ibu Sari, S.Pd.",
+      subject: "Biologi",
+      academicYear: "2026/2027",
+      isActive: true,
+      studentCount: 2,
+      studentUids: [STUDENT_1_UID, STUDENT_2_UID],
+      createdAt: seedPast,
+      updatedAt: seedPast,
+    });
+    await db.collection("assessment_answer_keys").doc("pre_test_parijoto").set({
+      assessmentId: "pre_test_parijoto",
+      teacherId: TEACHER_1_UID,
+      mcKeys: { q1: "A" },
+      essayModelGuides: {},
+      updatedAt: new Date(Date.now() - 10000),
     });
     await db.collection("pbl_progress").doc(`${STUDENT_2_UID}_mod1`).set({
       studentId: STUDENT_2_UID,
@@ -1102,6 +1123,827 @@ test("Stage 5 PBL Engine: pbl_configs, anti self-approval in pbl_progress, and s
     })
   );
 });
+
+test("Stage 6 Knowledge Assessment: zero answer-key leakage, schedule window, single-attempt lock, 0-4 rubric grading, revision, and immutable audit log", async () => {
+  await seedUsers();
+  const past = new Date(Date.now() - 60_000);
+  const openPast = new Date(Date.now() - 30_000);
+  const closeFuture = new Date(Date.now() + 600_000);
+  const closeExpired = new Date(Date.now() - 5_000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("classes").doc("class_1").set({
+      schoolId: "sma_1",
+      name: "X-1 Biologi",
+      description: "Kelas Asesmen",
+      classCode: "ASES01",
+      gradeLevel: "Kelas X",
+      fase: "Fase E",
+      teacherId: TEACHER_1_UID,
+      teacherName: "Ibu Sari, S.Pd.",
+      subject: "Biologi",
+      academicYear: "2026/2027",
+      isActive: true,
+      studentCount: 1,
+      studentUids: [STUDENT_1_UID],
+      createdAt: past,
+      updatedAt: past,
+    });
+  });
+
+  const t1Db = testEnv.authenticatedContext(TEACHER_1_UID, {
+    email: TEACHER_1_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const t2Db = testEnv.authenticatedContext(TEACHER_2_UID, {
+    email: TEACHER_2_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const s1Db = testEnv.authenticatedContext(STUDENT_1_UID, {
+    email: STUDENT_1_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const s2Db = testEnv.authenticatedContext(STUDENT_2_UID, {
+    email: STUDENT_2_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  // 1. Dilarang menyimpan kunci jawaban pada dokumen assessments atau questions
+  await assertFails(
+    t1Db.collection("assessments").doc("pre_leak").set({
+      moduleId: "modul_parijoto_fase_e",
+      classId: "class_1",
+      teacherId: TEACHER_1_UID,
+      title: "Pre-Test Bocor",
+      type: "PRE_TEST",
+      description: "Uji",
+      instructions: "Instruksi",
+      multipleChoiceCount: 10,
+      essayCount: 2,
+      durationMinutes: 30,
+      timerEnabled: true,
+      published: true,
+      allowRevision: false,
+      singleAttemptOnly: true,
+      allowedUids: [TEACHER_1_UID, STUDENT_1_UID],
+      mcKeys: { q1: "A" },
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  await assertFails(
+    t1Db.collection("assessments").doc("pre_test_x1").collection("questions").doc("q_leak").set({
+      assessmentId: "pre_test_x1",
+      teacherId: TEACHER_1_UID,
+      order: 1,
+      type: "MULTIPLE_CHOICE",
+      prompt: "Soal 1",
+      options: ["A", "B", "C", "D", "E"],
+      essayRubricText: "",
+      topicTag: "Keanekaragaman Gen",
+      maxScore: 10,
+      allowedUids: [TEACHER_1_UID, STUDENT_1_UID],
+      correctOption: "A",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // 2. Guru 1 membuat asesmen terbuka + soal + kunci jawaban terpisah di assessment_answer_keys
+  await assertSucceeds(
+    t1Db.collection("assessments").doc("pre_test_x1").set({
+      moduleId: "modul_parijoto_fase_e",
+      classId: "class_1",
+      teacherId: TEACHER_1_UID,
+      title: "Pre-Test Etnosains Parijoto",
+      type: "PRE_TEST",
+      description: "Asesmen awal",
+      instructions: "Kerjakan jujur",
+      multipleChoiceCount: 1,
+      essayCount: 1,
+      durationMinutes: 25,
+      timerEnabled: true,
+      published: true,
+      openAt: openPast,
+      closeAt: closeFuture,
+      allowRevision: false,
+      singleAttemptOnly: true,
+      allowedUids: [TEACHER_1_UID, STUDENT_1_UID],
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    t1Db.collection("assessments").doc("pre_test_x1").collection("questions").doc("q1").set({
+      assessmentId: "pre_test_x1",
+      teacherId: TEACHER_1_UID,
+      order: 1,
+      type: "MULTIPLE_CHOICE",
+      prompt: "Karakteristik Medinilla speciosa?",
+      options: ["Opsi A", "Opsi B", "Opsi C", "Opsi D", "Opsi E"],
+      essayRubricText: "",
+      topicTag: "Karakteristik Spesies",
+      maxScore: 10,
+      allowedUids: [TEACHER_1_UID, STUDENT_1_UID],
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    t1Db.collection("assessments").doc("pre_test_x1").collection("questions").doc("q2").set({
+      assessmentId: "pre_test_x1",
+      teacherId: TEACHER_1_UID,
+      order: 2,
+      type: "ESSAY",
+      prompt: "Jelaskan mekanisme fotoinhibisi pada Parijoto!",
+      options: [],
+      essayRubricText: "Skor 4 jika menjelaskan hubungan kanopi, intensitas cahaya, fotoinhibisi, dan turgor.",
+      topicTag: "Fotoinhibisi",
+      maxScore: 4,
+      allowedUids: [TEACHER_1_UID, STUDENT_1_UID],
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    t1Db.collection("assessment_answer_keys").doc("pre_test_x1").set({
+      assessmentId: "pre_test_x1",
+      teacherId: TEACHER_1_UID,
+      mcKeys: { q1: "B" },
+      essayModelGuides: { q2: "Penebangan kanopi -> cahaya berlebih -> fotoinhibisi & cekaman air." },
+      updatedAt: past,
+    })
+  );
+
+  // Murid & Guru 2 dilarang membaca kunci jawaban Guru 1; Murid 2 (di luar allowedUids) dilarang membaca soal
+  await assertFails(s1Db.collection("assessment_answer_keys").doc("pre_test_x1").get());
+  await assertFails(t2Db.collection("assessment_answer_keys").doc("pre_test_x1").get());
+  await assertFails(s2Db.collection("assessments").doc("pre_test_x1").get());
+  await assertSucceeds(s1Db.collection("assessments").doc("pre_test_x1").get());
+  await assertSucceeds(s1Db.collection("assessments").doc("pre_test_x1").collection("questions").doc("q1").get());
+
+  // 3. Murid dilarang memalsukan nilai saat create atau memakai ID percobaan ganda
+  const now = new Date(Date.now() - 1000);
+  await assertFails(
+    s1Db.collection("assessment_attempts").doc(`${STUDENT_1_UID}_pre_test_x1`).set({
+      assessmentId: "pre_test_x1",
+      studentId: STUDENT_1_UID,
+      studentName: "Alya Putri",
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      answers: { q1: "B", q2: "Jawaban" },
+      essayRubricScores: {},
+      essayFeedbacks: {},
+      mcCorrectCount: 1,
+      mcTotalQuestions: 1,
+      mcAutoScore: 100,
+      essayScore: 0,
+      totalScore: 100,
+      scorePublished: true,
+      revisionAllowed: false,
+      teacherFeedback: "",
+      status: "SUBMITTED",
+      submittedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    s1Db.collection("assessment_attempts").doc("duplicate_custom_attempt").set({
+      assessmentId: "pre_test_x1",
+      studentId: STUDENT_1_UID,
+      studentName: "Alya Putri",
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      answers: { q1: "B" },
+      essayRubricScores: {},
+      essayFeedbacks: {},
+      mcCorrectCount: 0,
+      mcTotalQuestions: 0,
+      mcAutoScore: 0,
+      essayScore: 0,
+      totalScore: 0,
+      scorePublished: false,
+      revisionAllowed: false,
+      teacherFeedback: "",
+      status: "DRAFT",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 4. Murid 1 menyimpan DRAFT otomatis -> lalu Kumpulkan Final (SUBMITTED) + Audit Log
+  const attemptId = `${STUDENT_1_UID}_pre_test_x1`;
+  await assertSucceeds(
+    s1Db.collection("assessment_attempts").doc(attemptId).set({
+      assessmentId: "pre_test_x1",
+      studentId: STUDENT_1_UID,
+      studentName: "Alya Putri",
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      answers: { q1: "A" },
+      essayRubricScores: {},
+      essayFeedbacks: {},
+      mcCorrectCount: 0,
+      mcTotalQuestions: 0,
+      mcAutoScore: 0,
+      essayScore: 0,
+      totalScore: 0,
+      scorePublished: false,
+      revisionAllowed: false,
+      teacherFeedback: "",
+      status: "DRAFT",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    s1Db.collection("assessment_attempts").doc(attemptId).update({
+      answers: { q1: "B", q2: "Cahaya tinggi menurunkan laju fotosintesis dan memicu cekaman defisit air." },
+      status: "SUBMITTED",
+      submittedAt: new Date(Date.now() - 400),
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertSucceeds(
+    s1Db.collection("assessment_attempts").doc(attemptId).collection("audit_logs").doc("log_submit_1").set({
+      attemptId,
+      assessmentId: "pre_test_x1",
+      actorId: STUDENT_1_UID,
+      actorName: "Alya Putri",
+      actorRole: "STUDENT",
+      action: "FINAL_SUBMITTED",
+      details: "Pengumpulan final asesmen",
+      timestamp: new Date(Date.now() - 350),
+    })
+  );
+
+  // Setelah SUBMITTED, murid tidak dapat mengubah jawaban & tidak dapat memalsukan audit log guru / hapus log
+  await assertFails(
+    s1Db.collection("assessment_attempts").doc(attemptId).update({
+      answers: { q1: "C", q2: "Ubah setelah kumpul" },
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
+  await assertFails(
+    s1Db.collection("assessment_attempts").doc(attemptId).collection("audit_logs").doc("log_fake_teacher").set({
+      attemptId,
+      assessmentId: "pre_test_x1",
+      actorId: STUDENT_1_UID,
+      actorName: "Alya Putri",
+      actorRole: "TEACHER",
+      action: "SCORE_PUBLISHED",
+      details: "Menyamar guru",
+      timestamp: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    s1Db.collection("assessment_attempts").doc(attemptId).collection("audit_logs").doc("log_submit_1").delete()
+  );
+
+  // 5. Guru 1 menilai PG + Rubrik Uraian 0-4 dan memublikasikan nilai; lalu menutup jadwal & mencoba membuka revisi
+  await assertSucceeds(
+    t1Db.collection("assessment_attempts").doc(attemptId).update({
+      mcCorrectCount: 1,
+      mcTotalQuestions: 1,
+      mcAutoScore: 100,
+      essayRubricScores: { q2: 4 },
+      essayFeedbacks: { q2: "Analisis fotoinhibisi sangat tepat." },
+      essayScore: 100,
+      totalScore: 100,
+      scorePublished: true,
+      revisionAllowed: false,
+      teacherFeedback: "Pertahankan ketelitian ilmiah.",
+      status: "GRADED",
+      gradedAt: new Date(Date.now() - 180),
+      publishedAt: new Date(Date.now() - 180),
+      updatedAt: new Date(Date.now() - 180),
+    })
+  );
+  await assertSucceeds(
+    t1Db.collection("assessment_attempts").doc(attemptId).collection("audit_logs").doc("log_pub_1").set({
+      attemptId,
+      assessmentId: "pre_test_x1",
+      actorId: TEACHER_1_UID,
+      actorName: "Ibu Sari, S.Pd.",
+      actorRole: "TEACHER",
+      action: "SCORE_PUBLISHED",
+      details: "Nilai dipublikasikan (Total: 100)",
+      timestamp: new Date(Date.now() - 150),
+    })
+  );
+
+  // Tutup jadwal pre_test_x1 & uji bahwa Murid 1 ditolak bila tidak dibuka revisi, lalu diizinkan setelah guru membuka revisi
+  await assertSucceeds(
+    t1Db.collection("assessments").doc("pre_test_x1").update({
+      closeAt: closeExpired,
+      allowRevision: true,
+      updatedAt: new Date(Date.now() - 120),
+    })
+  );
+  await assertFails(
+    s1Db.collection("assessment_attempts").doc(attemptId).update({
+      answers: { q1: "B", q2: "Edit tanpa izin revisi" },
+      status: "SUBMITTED",
+      submittedAt: new Date(Date.now() - 100),
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertSucceeds(
+    t1Db.collection("assessment_attempts").doc(attemptId).update({
+      status: "NEEDS_REVISION",
+      revisionAllowed: true,
+      teacherFeedback: "Lengkapi penjelasan turgor sel.",
+      updatedAt: new Date(Date.now() - 80),
+    })
+  );
+  await assertSucceeds(
+    s1Db.collection("assessment_attempts").doc(attemptId).update({
+      answers: { q1: "B", q2: "Revisi: cahaya tinggi memicu fotoinhibisi serta penurunan turgor sel." },
+      status: "SUBMITTED",
+      submittedAt: new Date(Date.now() - 50),
+      updatedAt: new Date(Date.now() - 50),
+    })
+  );
+});
+
+test("Stage 7 Skill, Attitude publication gate, Digital Campaign Project revisions, and Grade Weight Config", async () => {
+  await seedUsers();
+  const past = new Date(Date.now() - 60_000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("classes").doc("class_1").set({
+      schoolId: "sma_1",
+      name: "X-1 Biologi",
+      description: "Kelas Parijoto",
+      classCode: "PARI77",
+      gradeLevel: "Kelas X",
+      fase: "Fase E",
+      teacherId: TEACHER_1_UID,
+      teacherName: "Ibu Sari, S.Pd.",
+      subject: "Biologi",
+      academicYear: "2026/2027",
+      isActive: true,
+      studentCount: 1,
+      studentUids: [STUDENT_1_UID],
+      createdAt: past,
+      updatedAt: past,
+    });
+  });
+
+  const t1Db = testEnv.authenticatedContext(TEACHER_1_UID, {
+    email: TEACHER_1_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const s1Db = testEnv.authenticatedContext(STUDENT_1_UID, {
+    email: STUDENT_1_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const s2Db = testEnv.authenticatedContext(STUDENT_2_UID, {
+    email: STUDENT_2_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const now = new Date(Date.now() - 5_000);
+
+  // 1. Keterampilan: skala 1-4 dan totalRawScore harus cocok dengan jumlah 3 aspek; murid dilarang menulis
+  const skillId = `${STUDENT_1_UID}_modul_parijoto_fase_e`;
+  await assertFails(
+    t1Db.collection("skill_assessments").doc(skillId).set({
+      studentId: STUDENT_1_UID,
+      studentName: "Alya Putri",
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      inquiryScore: 5,
+      inquiryNote: "Skor invalid di luar 1..4",
+      conservationSolutionScore: 3,
+      conservationSolutionNote: "Baik",
+      synthesisConclusionScore: 4,
+      synthesisConclusionNote: "Kuat",
+      totalRawScore: 12,
+      averageScore: 100.0,
+      feedback: "Tidak valid",
+      published: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertFails(
+    s1Db.collection("skill_assessments").doc(skillId).set({
+      studentId: STUDENT_1_UID,
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      inquiryScore: 4,
+      conservationSolutionScore: 4,
+      synthesisConclusionScore: 4,
+      totalRawScore: 12,
+      averageScore: 100.0,
+      published: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    t1Db.collection("skill_assessments").doc(skillId).set({
+      studentId: STUDENT_1_UID,
+      studentName: "Alya Putri",
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      inquiryScore: 3,
+      inquiryNote: "Literatur cukup kuat dan analisis terstruktur",
+      conservationSolutionScore: 4,
+      conservationSolutionNote: "Solusi agroforestri & kultur jaringan aplikatif",
+      synthesisConclusionScore: 3,
+      synthesisConclusionNote: "Koneksi etnosains & ekologi jelas",
+      totalRawScore: 10,
+      averageScore: 83.33,
+      feedback: "Pertahankan ketajaman ekofisiologi",
+      published: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(s1Db.collection("skill_assessments").doc(skillId).get());
+
+  // 2. Sikap: observasi draf (published: false) TIDAK BOLEH dibaca murid; baru bisa dibaca setelah published: true
+  const attId = `${STUDENT_1_UID}_modul_parijoto_fase_e`;
+  await assertSucceeds(
+    t1Db.collection("attitude_observations").doc(attId).set({
+      studentId: STUDENT_1_UID,
+      studentName: "Alya Putri",
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      collaborationScore: 4,
+      collaborationNote: "Aktif memimpin diskusi kelompok",
+      natureEthicsFaithScore: 3,
+      natureEthicsFaithNote: "Menjaga etika eksplorasi alam",
+      observationNote: "Draf observasi guru",
+      published: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(s1Db.collection("attitude_observations").doc(attId).get());
+  await assertFails(
+    s1Db.collection("attitude_observations").where("studentId", "==", STUDENT_1_UID).get()
+  );
+
+  await assertSucceeds(
+    t1Db.collection("attitude_observations").doc(attId).update({
+      published: true,
+      publishedAt: new Date(Date.now() - 2_000),
+      updatedAt: new Date(Date.now() - 2_000),
+    })
+  );
+  await assertSucceeds(s1Db.collection("attitude_observations").doc(attId).get());
+  await assertSucceeds(
+    s1Db
+      .collection("attitude_observations")
+      .where("studentId", "==", STUDENT_1_UID)
+      .where("published", "==", true)
+      .get()
+  );
+
+  // 3. Proyek Kampanye Digital: DRAFT -> SUBMITTED -> guru NEEDS_REVISION -> murid revisi -> guru GRADED
+  const projId = `${STUDENT_1_UID}_modul_parijoto_fase_e`;
+  await assertSucceeds(
+    s1Db.collection("digital_projects").doc(projId).set({
+      studentId: STUDENT_1_UID,
+      studentName: "Alya Putri",
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      title: "Jaga Naungan Muria, Lestari Parijoto",
+      problemStatement: "Deforestasi lereng Muria menurunkan kelembapan dan memicu fotoinhibisi.",
+      claimText: "Konservasi kanopi hutan menjaga populasi Medinilla speciosa.",
+      evidenceText: "Data kepadatan liar turun seiring tutupan kanopi < 45%.",
+      reasoningText: "Naungan mencegah cekaman defisit air dan menjaga turgor sel.",
+      callToAction: "Mari lindungi hutan Muria dan dukung budidaya eks-situ.",
+      captionText: "#LestariParijoto #KonservasiMuria",
+      mediaType: "IMAGE",
+      storagePath: "",
+      externalLink: "",
+      referenceSources: "E-Modul Parijoto; Data Penyelidikan Kelompok",
+      status: "DRAFT",
+      score: null,
+      scorePublished: false,
+      teacherFeedback: "",
+      revisionHistory: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Murid tidak boleh memalsukan score saat kirim
+  await assertFails(
+    s1Db.collection("digital_projects").doc(projId).update({
+      status: "SUBMITTED",
+      score: 98,
+      updatedAt: new Date(Date.now() - 3_000),
+    })
+  );
+
+  await assertSucceeds(
+    s1Db.collection("digital_projects").doc(projId).update({
+      status: "SUBMITTED",
+      storagePath: `digital_campaigns/class_1/${STUDENT_1_UID}/poster.jpg`,
+      revisionHistory: [{ actorName: "Alya Putri", action: "SUBMITTED", note: "Kirim awal", timestampMillis: Date.now() - 3000 }],
+      updatedAt: new Date(Date.now() - 3_000),
+    })
+  );
+
+  // Guru mengembalikan untuk revisi -> murid revisi -> guru menilai GRADED
+  await assertSucceeds(
+    t1Db.collection("digital_projects").doc(projId).update({
+      status: "NEEDS_REVISION",
+      teacherFeedback: "Tambahkan rujukan ornitokori pada bagian Reasoning.",
+      revisionHistory: [
+        { actorName: "Alya Putri", action: "SUBMITTED", note: "Kirim awal", timestampMillis: Date.now() - 3000 },
+        { actorName: "Ibu Sari, S.Pd.", action: "NEEDS_REVISION", note: "Tambahkan rujukan ornitokori", timestampMillis: Date.now() - 2500 },
+      ],
+      updatedAt: new Date(Date.now() - 2_500),
+    })
+  );
+
+  await assertSucceeds(
+    s1Db.collection("digital_projects").doc(projId).update({
+      reasoningText: "Naungan mencegah fotoinhibisi & menjaga burung pemencar biji (ornitokori).",
+      status: "SUBMITTED",
+      updatedAt: new Date(Date.now() - 2_000),
+    })
+  );
+
+  await assertSucceeds(
+    t1Db.collection("digital_projects").doc(projId).update({
+      status: "GRADED",
+      score: 92,
+      scorePublished: true,
+      teacherFeedback: "Kampanye sangat kuat secara ilmiah dan komunikatif.",
+      updatedAt: new Date(Date.now() - 1_000),
+    })
+  );
+
+  // 4. Konfigurasi Bobot Nilai Akhir: wajib berjumlah 100% jika isConfigured == true; murid tidak bisa menulis
+  await assertFails(
+    t1Db.collection("grade_configs").doc("class_1").set({
+      classId: "class_1",
+      teacherId: TEACHER_1_UID,
+      moduleId: "modul_parijoto_fase_e",
+      isConfigured: true,
+      knowledgeWeightPercent: 40,
+      skillWeightPercent: 30,
+      projectWeightPercent: 20,
+      attitudeWeightPercent: 20, // total 110 -> invalid!
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    s1Db.collection("grade_configs").doc("class_1").set({
+      classId: "class_1",
+      teacherId: TEACHER_1_UID,
+      moduleId: "modul_parijoto_fase_e",
+      isConfigured: true,
+      knowledgeWeightPercent: 25,
+      skillWeightPercent: 25,
+      projectWeightPercent: 25,
+      attitudeWeightPercent: 25,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    t1Db.collection("grade_configs").doc("class_1").set({
+      classId: "class_1",
+      teacherId: TEACHER_1_UID,
+      moduleId: "modul_parijoto_fase_e",
+      isConfigured: true,
+      knowledgeWeightPercent: 30,
+      skillWeightPercent: 25,
+      projectWeightPercent: 25,
+      attitudeWeightPercent: 20,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(s1Db.collection("grade_configs").doc("class_1").get());
+  await assertFails(s2Db.collection("grade_configs").doc("class_1").get());
+});
+
+test("Stage 9 Security Audit: cross-teacher grades protection, non-member spoofing denial, role immutability, and immutable class audit logs", async () => {
+  await seedUsers();
+  const past = new Date(Date.now() - 60_000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("classes").doc("class_1").set({
+      schoolId: "sma_1",
+      name: "X-1 Biologi",
+      description: "Kelas Audit",
+      classCode: "AUDT01",
+      gradeLevel: "Kelas X",
+      fase: "Fase E",
+      teacherId: TEACHER_1_UID,
+      teacherName: "Ibu Sari, S.Pd.",
+      subject: "Biologi",
+      academicYear: "2026/2027",
+      isActive: true,
+      studentCount: 1,
+      studentUids: [STUDENT_1_UID],
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("classes").doc("class_2").set({
+      schoolId: "sma_1",
+      name: "X-2 Biologi",
+      description: "Kelas Guru Lain",
+      classCode: "AUDT02",
+      gradeLevel: "Kelas X",
+      fase: "Fase E",
+      teacherId: TEACHER_2_UID,
+      teacherName: "Pak Budi, M.Pd.",
+      subject: "Biologi",
+      academicYear: "2026/2027",
+      isActive: true,
+      studentCount: 1,
+      studentUids: [STUDENT_2_UID],
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("grades").doc(`${STUDENT_1_UID}_modul_parijoto_fase_e`).set({
+      studentId: STUDENT_1_UID,
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      finalNumericGrade: 88.5,
+      predicate: "B (Baik)",
+      teacherNote: "Hasil awal",
+      updatedAt: past,
+    });
+  });
+
+  const t1Db = testEnv.authenticatedContext(TEACHER_1_UID, {
+    email: TEACHER_1_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const t2Db = testEnv.authenticatedContext(TEACHER_2_UID, {
+    email: TEACHER_2_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const s1Db = testEnv.authenticatedContext(STUDENT_1_UID, {
+    email: STUDENT_1_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const s2Db = testEnv.authenticatedContext(STUDENT_2_UID, {
+    email: STUDENT_2_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const now = new Date(Date.now() - 2_000);
+
+  // 1. Guru 2 tidak boleh menimpa nilai kelas Guru 1 atau membaca kelas Guru 1
+  await assertFails(t2Db.collection("classes").doc("class_1").get());
+  await assertFails(
+    t2Db.collection("grades").doc(`${STUDENT_1_UID}_modul_parijoto_fase_e`).update({
+      teacherId: TEACHER_2_UID,
+      finalNumericGrade: 10,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    t2Db.collection("grades").doc(`${STUDENT_1_UID}_modul_parijoto_fase_e`).set({
+      studentId: STUDENT_1_UID,
+      teacherId: TEACHER_2_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      finalNumericGrade: 10,
+      updatedAt: now,
+    })
+  );
+
+  // 2. Murid 2 (bukan anggota class_1) tidak boleh membuat submission, proyek, atau refleksi ke class_1
+  await assertFails(
+    s2Db.collection("submissions").doc(`${STUDENT_2_UID}_modul_parijoto_fase_e_act_1_1`).set({
+      studentId: STUDENT_2_UID,
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      phaseType: "ORIENTATION",
+      activityId: "act_1_1",
+      title: "Sisipan lintas kelas",
+      contentSummary: "Mencoba masuk ke kelas lain",
+      status: "SUBMITTED",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    s2Db.collection("digital_projects").doc(`${STUDENT_2_UID}_modul_parijoto_fase_e`).set({
+      studentId: STUDENT_2_UID,
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      title: "Proyek Ilegal",
+      status: "DRAFT",
+      score: null,
+      scorePublished: false,
+      teacherFeedback: "",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    s2Db.collection("reflections").doc(`${STUDENT_2_UID}_modul_parijoto_fase_e`).set({
+      studentId: STUDENT_2_UID,
+      teacherId: TEACHER_1_UID,
+      classId: "class_1",
+      moduleId: "modul_parijoto_fase_e",
+      synthesisSummary: "Ringkasan",
+      personalReflection: "Refleksi",
+      realActionCommitment: "Komitmen",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 3. Murid 1 tidak boleh memalsukan submission atas nama Murid 2 pada class_2, atau mengubah nilai sendiri
+  await assertFails(
+    s1Db.collection("submissions").doc(`${STUDENT_2_UID}_spoof`).set({
+      studentId: STUDENT_2_UID,
+      teacherId: TEACHER_2_UID,
+      classId: "class_2",
+      moduleId: "modul_parijoto_fase_e",
+      phaseType: "ORIENTATION",
+      activityId: "act_1_1",
+      title: "Pemalsuan identitas",
+      contentSummary: "Atas nama murid lain",
+      status: "SUBMITTED",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    s1Db.collection("grades").doc(`${STUDENT_1_UID}_modul_parijoto_fase_e`).update({
+      finalNumericGrade: 100,
+      updatedAt: now,
+    })
+  );
+
+  // 4. Role tidak boleh diubah dari klien
+  await assertFails(
+    s1Db.collection("users").doc(STUDENT_1_UID).update({
+      role: "TEACHER",
+      updatedAt: now,
+    })
+  );
+
+  // 5. Audit log kelas bersifat immutable dan hanya dapat dibuat/dibaca oleh guru pemilik kelas
+  await assertSucceeds(
+    t1Db.collection("classes").doc("class_1").collection("audit_logs").doc("log_export_1").set({
+      classId: "class_1",
+      actorId: TEACHER_1_UID,
+      actorName: "Ibu Sari, S.Pd.",
+      actorRole: "TEACHER",
+      action: "REPORT_EXPORTED",
+      details: "Mengekspor laporan CSV kelas X-1 Biologi",
+      timestamp: now,
+    })
+  );
+  await assertSucceeds(t1Db.collection("classes").doc("class_1").collection("audit_logs").doc("log_export_1").get());
+  await assertFails(t2Db.collection("classes").doc("class_1").collection("audit_logs").doc("log_export_1").get());
+  await assertFails(s1Db.collection("classes").doc("class_1").collection("audit_logs").doc("log_export_1").get());
+  await assertFails(
+    s1Db.collection("classes").doc("class_1").collection("audit_logs").doc("log_student_spoof").set({
+      classId: "class_1",
+      actorId: STUDENT_1_UID,
+      actorName: "Alya Putri",
+      actorRole: "TEACHER",
+      action: "REPORT_EXPORTED",
+      details: "Palsu",
+      timestamp: now,
+    })
+  );
+  await assertFails(
+    t1Db.collection("classes").doc("class_1").collection("audit_logs").doc("log_export_1").update({
+      details: "Diubah diam-diam",
+    })
+  );
+  await assertFails(
+    t1Db.collection("classes").doc("class_1").collection("audit_logs").doc("log_export_1").delete()
+  );
+});
+
+
+
 
 
 

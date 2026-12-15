@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 
 @Composable
@@ -70,7 +71,14 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onPrimary,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Biologi SMA Kelas X • Fase E • Problem Based Learning",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = "Memeriksa sesi login & profil sekolah di Firestore...",
                 style = MaterialTheme.typography.bodyMedium,
@@ -81,6 +89,13 @@ fun SplashScreen(modifier: Modifier = Modifier) {
             CircularProgressIndicator(
                 color = MaterialTheme.colorScheme.tertiaryContainer,
                 strokeWidth = 3.dp
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "Versi ${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f),
+                textAlign = TextAlign.Center
             )
         }
     }

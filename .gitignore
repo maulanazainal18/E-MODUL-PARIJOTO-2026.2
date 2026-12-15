@@ -18,3 +18,8 @@ local.properties
 debug.keystore
 .android-preview/
 *-debug.log
+functions/node_modules/
+firebase-debug.log
+*.jks
+*.keystore
+keystore.properties

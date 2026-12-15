@@ -236,34 +236,89 @@
       "type": "object",
       "properties": {
         "moduleId": { "type": "string" },
+        "classId": { "type": "string" },
+        "teacherId": { "type": "string" },
         "title": { "type": "string" },
         "type": { "type": "string", "enum": ["PRE_TEST", "ACTIVITY_1_PRACTICE", "ACTIVITY_2_PRACTICE", "POST_TEST"] },
+        "description": { "type": "string" },
+        "instructions": { "type": "string" },
         "multipleChoiceCount": { "type": "integer" },
         "essayCount": { "type": "integer" },
         "durationMinutes": { "type": "integer" },
+        "timerEnabled": { "type": "boolean" },
         "published": { "type": "boolean" },
+        "openAt": { "type": "string", "format": "date-time" },
+        "closeAt": { "type": "string", "format": "date-time" },
+        "allowRevision": { "type": "boolean" },
+        "singleAttemptOnly": { "type": "boolean" },
         "allowedUids": { "type": "array" }
       },
-      "required": ["moduleId", "title", "type", "allowedUids"]
+      "required": ["moduleId", "classId", "teacherId", "title", "type", "allowedUids"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Butir soal asesmen pilihan ganda A-E atau uraian tanpa kunci jawaban.",
+      "type": "object",
+      "properties": {
+        "assessmentId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "order": { "type": "integer" },
+        "type": { "type": "string", "enum": ["MULTIPLE_CHOICE", "ESSAY"] },
+        "prompt": { "type": "string" },
+        "options": { "type": "array" },
+        "essayRubricText": { "type": "string" },
+        "topicTag": { "type": "string" },
+        "maxScore": { "type": "integer" },
+        "allowedUids": { "type": "array" }
+      },
+      "required": ["assessmentId", "teacherId", "order", "type", "prompt", "allowedUids"]
     },
     "AssessmentAttempt": {
       "title": "AssessmentAttempt",
-      "description": "Jawaban murid untuk asesmen; skor dinilai oleh guru/server.",
+      "description": "Jawaban murid, draf otomatis, skor PG tepercaya, skor rubrik uraian 0-4, dan status publikasi.",
       "type": "object",
       "properties": {
         "assessmentId": { "type": "string" },
         "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
         "teacherId": { "type": "string" },
         "classId": { "type": "string" },
         "answers": { "type": "object" },
+        "essayRubricScores": { "type": "object" },
+        "essayFeedbacks": { "type": "object" },
+        "mcCorrectCount": { "type": "integer" },
+        "mcTotalQuestions": { "type": "integer" },
         "mcAutoScore": { "type": "integer" },
         "essayScore": { "type": "integer" },
         "totalScore": { "type": "integer" },
-        "status": { "type": "string", "enum": ["SUBMITTED", "GRADED"] },
+        "scorePublished": { "type": "boolean" },
+        "revisionAllowed": { "type": "boolean" },
+        "teacherFeedback": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "NEEDS_REVISION", "GRADED"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "gradedAt": { "type": "string", "format": "date-time" },
+        "publishedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["assessmentId", "studentId", "teacherId", "classId", "status", "createdAt", "updatedAt"]
+    },
+    "AttemptAuditEntry": {
+      "title": "AttemptAuditEntry",
+      "description": "Catatan audit abadi setiap aksi penyimpanan draf, pengumpulan, penilaian, dan publikasi.",
+      "type": "object",
+      "properties": {
+        "attemptId": { "type": "string" },
+        "assessmentId": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string", "enum": ["TEACHER", "STUDENT"] },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attemptId", "assessmentId", "actorId", "actorRole", "action", "timestamp"]
     },
     "StudentReflection": {
       "title": "StudentReflection",
@@ -282,6 +337,102 @@
       },
       "required": ["studentId", "teacherId", "classId", "moduleId", "synthesisSummary", "personalReflection", "realActionCommitment", "createdAt", "updatedAt"]
     },
+    "SkillAssessment": {
+      "title": "SkillAssessment",
+      "description": "Penilaian keterampilan tiga aspek (skala 1-4) sesuai sumber dengan rumus (skor perolehan / 12) x 100.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "classId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "inquiryScore": { "type": "integer" },
+        "inquiryNote": { "type": "string" },
+        "conservationSolutionScore": { "type": "integer" },
+        "conservationSolutionNote": { "type": "string" },
+        "synthesisConclusionScore": { "type": "integer" },
+        "synthesisConclusionNote": { "type": "string" },
+        "totalRawScore": { "type": "integer" },
+        "averageScore": { "type": "number" },
+        "feedback": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "teacherId", "classId", "moduleId", "inquiryScore", "conservationSolutionScore", "synthesisConclusionScore", "totalRawScore", "averageScore", "published"]
+    },
+    "AttitudeObservation": {
+      "title": "AttitudeObservation",
+      "description": "Observasi sikap 2 aspek (Kolaborasi & Keimanan/Akhlak terhadap Alam) skala 1-4; tersembunyi bagi murid sampai dipublikasikan.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "classId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "collaborationScore": { "type": "integer" },
+        "collaborationNote": { "type": "string" },
+        "natureEthicsFaithScore": { "type": "integer" },
+        "natureEthicsFaithNote": { "type": "string" },
+        "observationNote": { "type": "string" },
+        "published": { "type": "boolean" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "teacherId", "classId", "moduleId", "collaborationScore", "natureEthicsFaithScore", "published"]
+    },
+    "DigitalProject": {
+      "title": "DigitalProject",
+      "description": "Proyek Kampanye Digital pelestarian Parijoto dengan elemen CER, media poster/tautan, dan riwayat revisi.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "classId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "title": { "type": "string" },
+        "problemStatement": { "type": "string" },
+        "claimText": { "type": "string" },
+        "evidenceText": { "type": "string" },
+        "reasoningText": { "type": "string" },
+        "callToAction": { "type": "string" },
+        "captionText": { "type": "string" },
+        "mediaType": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "externalLink": { "type": "string" },
+        "referenceSources": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "NEEDS_REVISION", "GRADED"] },
+        "score": { "type": "integer" },
+        "scorePublished": { "type": "boolean" },
+        "teacherFeedback": { "type": "string" },
+        "revisionHistory": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "teacherId", "classId", "moduleId", "title", "status", "scorePublished", "createdAt", "updatedAt"]
+    },
+    "GradeWeightConfig": {
+      "title": "GradeWeightConfig",
+      "description": "Konfigurasi bobot nilai akhir per kelas yang ditetapkan guru (total 100% saat aktif; tanpa bobot baku).",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "moduleId": { "type": "string" },
+        "isConfigured": { "type": "boolean" },
+        "knowledgeWeightPercent": { "type": "integer" },
+        "skillWeightPercent": { "type": "integer" },
+        "projectWeightPercent": { "type": "integer" },
+        "attitudeWeightPercent": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "teacherId", "moduleId", "isConfigured", "knowledgeWeightPercent", "skillWeightPercent", "projectWeightPercent", "attitudeWeightPercent"]
+    },
     "Grade": {
       "title": "Grade",
       "description": "Rekapitulasi nilai asesmen, keterampilan, sikap, dan proyek murid.",
@@ -291,6 +442,13 @@
         "teacherId": { "type": "string" },
         "classId": { "type": "string" },
         "moduleId": { "type": "string" },
+        "preTestScore": { "type": "integer" },
+        "activity1Score": { "type": "integer" },
+        "activity2Score": { "type": "integer" },
+        "postTestScore": { "type": "integer" },
+        "skillAverage": { "type": "number" },
+        "attitudeAverage": { "type": "number" },
+        "projectScore": { "type": "integer" },
         "finalNumericGrade": { "type": "number" },
         "predicate": { "type": "string" },
         "teacherNote": { "type": "string" }
@@ -351,9 +509,37 @@
       "schema": { "$ref": "#/entities/Assessment" },
       "description": "Daftar asesmen tanpa kunci jawaban."
     },
+    "/assessments/{assessmentId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Butir soal asesmen pilihan ganda A-E atau uraian tanpa kunci jawaban."
+    },
+    "/assessment_answer_keys/{assessmentId}": {
+      "schema": { "type": "object" },
+      "description": "Kunci jawaban pilihan ganda dan panduan rubrik uraian khusus guru (dilarang diakses murid)."
+    },
     "/assessment_attempts/{attemptId}": {
       "schema": { "$ref": "#/entities/AssessmentAttempt" },
-      "description": "Jawaban asesmen murid."
+      "description": "Jawaban asesmen murid, draf otomatis, skor PG tepercaya, skor uraian 0-4, dan status publikasi."
+    },
+    "/assessment_attempts/{attemptId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AttemptAuditEntry" },
+      "description": "Jejak audit abadi setiap pengumpulan, penilaian, publikasi, dan revisi asesmen."
+    },
+    "/skill_assessments/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillAssessment" },
+      "description": "Penilaian keterampilan tiga aspek skala 1-4 dengan rumus (skor/12) x 100."
+    },
+    "/attitude_observations/{obsId}": {
+      "schema": { "$ref": "#/entities/AttitudeObservation" },
+      "description": "Observasi sikap guru yang hanya dapat dilihat murid setelah dipublikasikan."
+    },
+    "/digital_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/DigitalProject" },
+      "description": "Proyek kampanye digital pelestarian Parijoto beserta status revisi dan penilaian."
+    },
+    "/grade_configs/{classId}": {
+      "schema": { "$ref": "#/entities/GradeWeightConfig" },
+      "description": "Konfigurasi bobot nilai akhir per kelas yang ditetapkan oleh guru."
     },
     "/reflections/{reflectionId}": {
       "schema": { "$ref": "#/entities/StudentReflection" },

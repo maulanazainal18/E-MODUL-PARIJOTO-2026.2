@@ -31,7 +31,22 @@
      3. *Fase 3*: Tabel interaktif & grafik `Canvas` ekofisiologi (fotoinhibisi, defisit air, turgor, plasmolisis, desikasi) dengan pemisahan ketat `DATASET_ELKM_AKTIVITAS_2` (2019: 479 ha, 125/ha, 85%; 2021: 315 ha, 70/ha, 60%; 2023: 180 ha, 15/ha, 45%) vs `DATASET_EVALUASI_TERPISAH` (memiliki `sourceSection` dan `sourcePage` terpisah serta memerlukan validasi guru).
      4. *Fase 4*: Dua lembar CER terpisah (*CER 1: Validasi Etnosains* & *CER 2: Solusi Ekologi & Konservasi*), catatan kolaborasi, pengunggahan lampiran gambar via `PickVisualMedia` ke Firebase Storage (`pbl_evidence/...`), tautan presentasi, serta revisi.
      5. *Fase 5*: Sintesis kelompok ekosistem Hutan Muria, dua pertanyaan refleksi individu, dan komitmen aksi nyata (`submissions` + `reflections`).
-6. **Firebase Storage (Manual Console Setup)**:
-   - Aktifkan Firebase Storage di Firebase Console, unggah file PDF `MODUL WAK JAMIK (4).pdf` berizin ke `modules/modul_parijoto_fase_e/MODUL_WAK_JAMIK_LICENSED.pdf`, atur `writtenPermission: true` dan `allowedClassIds` pada dokumen `modules/{moduleId}` setelah izin tertulis terbit, dan batasi aturan baca Storage hanya untuk pengguna terautentikasi (termasuk unggahan bukti karya PBL di `pbl_evidence/{classId}/{studentId}/...`).
-
+6. **Sistem Asesmen Pengetahuan (Tahap 6)**:
+   - **4 Paket Asesmen Orisinal (`OriginalAssessmentBankCatalog`)**:
+     - `PRE_TEST`: 10 pilihan ganda (A–E) + 2 uraian (rubrik 0–4).
+     - `ACTIVITY_1_PRACTICE`: 5 pilihan ganda (A–E).
+     - `ACTIVITY_2_PRACTICE`: 5 pilihan ganda (A–E).
+     - `POST_TEST`: 10 pilihan ganda (A–E) + 2 uraian (rubrik 0–4).
+   - **Zero-Trust Kunci Jawaban & Penilaian Tepercaya**:
+     - Kunci jawaban pilihan ganda (`mcKeys`) dan panduan uraian hanya disimpan pada koleksi `/assessment_answer_keys/{assessmentId}` dengan akses eksklusif `TEACHER`. `firestore.rules` menolak setiap penulisan atribut kunci pada `/assessments` maupun `/questions`.
+     - Penilaian pilihan ganda otomatis dijalankan melalui Cloud Functions (`/functions/index.js`: trigger `onAssessmentAttemptSubmitted` & callable `gradeAssessmentMc`) dan/atau transaksi tepercaya guru (`FirebaseAssessmentRepository.gradeAttemptWithAnswerKeys` + `AssessmentScoringEngine`). Nilai tidak pernah ditampilkan ke klien murid sebelum guru mengaktifkan `scorePublished: true`.
+     - Integritas pengumpulan dijaga lewat ID deterministik `${studentId}_${assessmentId}`, server timestamp (`FieldValue.serverTimestamp()`), validasi jadwal buka/tutup `openAt`/`closeAt`, penguncian pasca-kumpul kecuali guru membuka `NEEDS_REVISION`, serta subkoleksi jejak audit abadi `/assessment_attempts/{attemptId}/audit_logs/{logId}`.
+7. **Penilaian Keterampilan, Sikap, Proyek Kampanye Digital, Refleksi & Rekap (Tahap 7)**:
+   - **Penilaian Keterampilan (`/skill_assessments/{skillId}`)**: Mengukur tiga aspek persis sesuai sumber (*Keterampilan penyelidikan*, *Rumusan solusi konservasi*, *Sintesis dan kesimpulan*) pada skala 1–4 dengan catatan per aspek dan rumus resmi `(skor perolehan / 12) × 100`.
+   - **Observasi Sikap (`/attitude_observations/{obsId}`)**: Mengukur *Kolaborasi* dan *Keimanan dan ketakwaan kepada Tuhan Yang Maha Esa (akhlak terhadap alam)* pada skala `4 = Selalu`, `3 = Sering`, `2 = Kadang-kadang`, `1 = Tidak Pernah`. Murid hanya dapat membaca hasil setelah guru menyetel `published: true` (ditegakkan baik pada `firestore.rules`, query repository `.whereEqualTo("published", true)`, maupun UI).
+   - **Proyek Kampanye Digital (`/digital_projects/{projectId}`)**: Menyimpan judul kampanye, permasalahan, CER (*Claim*, *Evidence*, *Reasoning*), pesan ajakan, caption, media poster/gambar (`PickVisualMedia` -> Firebase Storage `digital_campaigns/{classId}/{studentId}/...`), tautan media, sumber referensi, dan riwayat revisi (`revisionHistory`). Mendukung draf, pengiriman, permintaan revisi guru (`NEEDS_REVISION`), pengiriman ulang, dan penilaian (`GRADED`).
+   - **Refleksi Individu (`/reflections/{reflectionId}`)**: Menyimpan pemahaman baru dan komitmen tindakan nyata konservasi Parijoto (`personalReflection`, `realActionCommitment`).
+   - **Rekap Guru & Konfigurasi Bobot (`/grade_configs/{classId}` & `/grades/{gradeId}`)**: Guru melihat nilai keterampilan, observasi sikap, status CER Fase 4, status kampanye digital, refleksi murid, dan riwayat revisi. Tidak ada bobot gabungan baku; nilai akhir berstatus *belum ditentukan* sampai guru menetapkan konfigurasi bobot berjumlah tepat 100%.
+8. **Firebase Storage (Manual Console Setup)**:
+   - Aktifkan Firebase Storage di Firebase Console, unggah file PDF `MODUL WAK JAMIK (4).pdf` berizin ke `modules/modul_parijoto_fase_e/MODUL_WAK_JAMIK_LICENSED.pdf`, atur `writtenPermission: true` dan `allowedClassIds` pada dokumen `modules/{moduleId}` setelah izin tertulis terbit, dan batasi aturan baca Storage hanya untuk pengguna terautentikasi (termasuk unggahan bukti karya PBL di `pbl_evidence/{classId}/{studentId}/...` dan poster kampanye di `digital_campaigns/{classId}/{studentId}/...`).
 

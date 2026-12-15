@@ -153,9 +153,14 @@ class AuthViewModel @Inject constructor(
             _uiFlags.value = result.fold(
                 onSuccess = { AuthUiFlags(isSigningIn = false, errorMessage = null) },
                 onFailure = { err ->
+                    val message = if (com.example.data.repository.FirebaseAuthRepository.isTokenExpiredError(err)) {
+                        "Sesi login Google Anda telah kedaluwarsa. Silakan masuk kembali dengan Google."
+                    } else {
+                        err.localizedMessage ?: "Gagal memeriksa status persetujuan."
+                    }
                     AuthUiFlags(
                         isSigningIn = false,
-                        errorMessage = err.localizedMessage ?: "Gagal memeriksa status persetujuan."
+                        errorMessage = message
                     )
                 }
             )

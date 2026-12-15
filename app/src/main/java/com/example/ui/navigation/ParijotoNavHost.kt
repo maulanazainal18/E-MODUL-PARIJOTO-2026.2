@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Class
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -71,6 +72,7 @@ import com.example.ui.module.InteractiveMaterialScreen
 import com.example.ui.module.ModuleHomeScreen
 import com.example.ui.module.PdfViewerScreen
 import com.example.ui.pbl.PblLearningFlowScreen
+import com.example.ui.profile.AboutScreen
 import com.example.ui.profile.ProfileScreen
 
 private data class TopLevelNavItem(
@@ -174,7 +176,8 @@ private fun AuthenticatedAppShell(
         currentDest?.hasRoute<AppRoute.StudentRoster>() == true ||
         currentDest?.hasRoute<AppRoute.GroupManagement>() == true ||
         currentDest?.hasRoute<AppRoute.GroupDetail>() == true ||
-        currentDest?.hasRoute<AppRoute.GroupTask>() == true
+        currentDest?.hasRoute<AppRoute.GroupTask>() == true ||
+        currentDest?.hasRoute<AppRoute.About>() == true
 
     val topBarTitle = when {
         currentDest?.hasRoute<AppRoute.TeacherDashboard>() == true -> "Dashboard Guru • Parijoto"
@@ -193,6 +196,7 @@ private fun AuthenticatedAppShell(
         currentDest?.hasRoute<AppRoute.PblLearningFlow>() == true -> "Alur 5 Fase PBL"
         currentDest?.hasRoute<AppRoute.AssessmentHome>() == true -> "Asesmen & Rubrik"
         currentDest?.hasRoute<AppRoute.Profile>() == true -> "Profil Pengguna"
+        currentDest?.hasRoute<AppRoute.About>() == true -> "Tentang Aplikasi"
         else -> "E-Modul Parijoto"
     }
 
@@ -209,6 +213,16 @@ private fun AuthenticatedAppShell(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Kembali"
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (currentDest?.hasRoute<AppRoute.About>() != true) {
+                            IconButton(onClick = { navController.navigate(AppRoute.About) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = "Tentang Aplikasi"
                                 )
                             }
                         }
@@ -426,8 +440,12 @@ private fun AuthenticatedAppShell(
                         composable<AppRoute.Profile> {
                             ProfileScreen(
                                 user = user,
-                                onSignOutClick = onSignOutClick
+                                onSignOutClick = onSignOutClick,
+                                onOpenAboutClick = { navController.navigate(AppRoute.About) }
                             )
+                        }
+                        composable<AppRoute.About> {
+                            AboutScreen()
                         }
                     }
                 }

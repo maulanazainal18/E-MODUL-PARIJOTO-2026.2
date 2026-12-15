@@ -25,4 +25,5 @@ sealed interface AppRoute {
     @Serializable data object PblLearningFlow : AppRoute
     @Serializable data object AssessmentHome : AppRoute
     @Serializable data object Profile : AppRoute
+    @Serializable data object About : AppRoute
 }

@@ -222,6 +222,15 @@ fun ModuleHomeScreen(
                 item {
                     val access = data.pdfAccessDecision
                     val isAllowed = access is PdfAccessDecision.Allowed
+                    val statusTitle = when (access) {
+                        is PdfAccessDecision.Allowed -> "Akses PDF Berizin Aktif (${access.className})"
+                        is PdfAccessDecision.Denied -> access.reasonTitle
+                    }
+                    val statusSubtitle = when (access) {
+                        is PdfAccessDecision.Allowed ->
+                            "Dokumen PDF hanya diunduh setelah tombol PDF Berizin dibuka dan kelas Anda terverifikasi."
+                        is PdfAccessDecision.Denied -> access.reasonMessage
+                    }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = if (isAllowed) {
@@ -248,19 +257,11 @@ fun ModuleHomeScreen(
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = if (isAllowed) {
-                                        "Akses PDF Berizin Aktif (${(access as PdfAccessDecision.Allowed).className})"
-                                    } else {
-                                        (access as PdfAccessDecision.Denied).reasonTitle
-                                    },
+                                    text = statusTitle,
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = if (isAllowed) {
-                                        "Dokumen PDF hanya diunduh setelah tombol PDF Berizin dibuka dan kelas Anda terverifikasi."
-                                    } else {
-                                        (access as PdfAccessDecision.Denied).reasonMessage
-                                    },
+                                    text = statusSubtitle,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

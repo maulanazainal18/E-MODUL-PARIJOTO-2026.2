@@ -50,6 +50,26 @@ service cloud.firestore {
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'STUDENT';
     }
 
+    function isClassTeacher(classId, teacherId) {
+      return exists(/databases/$(database)/documents/classes/$(classId)) &&
+             get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == teacherId;
+    }
+
+    function isStudentMemberOfClass(classId, studentId) {
+      return exists(/databases/$(database)/documents/classes/$(classId)) &&
+             studentId in get(/databases/$(database)/documents/classes/$(classId)).data.studentUids;
+    }
+
+    function isValidClassAuditEntry(data) {
+      return data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
+             (!('actorName' in data) || (data.actorName is string && data.actorName.size() <= 120)) &&
+             data.actorRole in ['TEACHER', 'STUDENT'] &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+             (!('details' in data) || (data.details is string && data.details.size() <= 500)) &&
+             data.timestamp is timestamp && data.timestamp <= request.time;
+    }
+
     // --- VALIDATION HELPERS ---
     function isValidUser(data) {
       return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
@@ -191,16 +211,110 @@ service cloud.firestore {
              (!('teacherFeedback' in data) || (data.teacherFeedback is string && data.teacherFeedback.size() <= 2000));
     }
 
+    function isValidAssessment(data) {
+      return data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 128 &&
+             data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.type in ['PRE_TEST', 'ACTIVITY_1_PRACTICE', 'ACTIVITY_2_PRACTICE', 'POST_TEST'] &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+             (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 2000)) &&
+             data.multipleChoiceCount is int && data.multipleChoiceCount >= 0 && data.multipleChoiceCount <= 50 &&
+             data.essayCount is int && data.essayCount >= 0 && data.essayCount <= 20 &&
+             data.durationMinutes is int && data.durationMinutes >= 0 && data.durationMinutes <= 300 &&
+             data.timerEnabled is bool &&
+             data.published is bool &&
+             data.allowRevision is bool &&
+             data.singleAttemptOnly is bool &&
+             (!('openAt' in data) || data.openAt == null || data.openAt is timestamp) &&
+             (!('closeAt' in data) || data.closeAt == null || data.closeAt is timestamp) &&
+             data.allowedUids is list && data.allowedUids.size() <= 250 &&
+             !('answerKeys' in data) &&
+             !('mcKeys' in data) &&
+             !('correctAnswers' in data) &&
+             !('keys' in data) &&
+             !('essayModelGuides' in data);
+    }
+
+    function isValidQuestion(data) {
+      return data.assessmentId is string && data.assessmentId.size() >= 1 && data.assessmentId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.order is int && data.order >= 1 && data.order <= 100 &&
+             data.type in ['MULTIPLE_CHOICE', 'ESSAY'] &&
+             data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 3000 &&
+             data.options is list && data.options.size() <= 5 &&
+             (!('essayRubricText' in data) || (data.essayRubricText is string && data.essayRubricText.size() <= 2000)) &&
+             (!('topicTag' in data) || (data.topicTag is string && data.topicTag.size() <= 120)) &&
+             data.maxScore is int && data.maxScore >= 1 && data.maxScore <= 100 &&
+             data.allowedUids is list && data.allowedUids.size() <= 250 &&
+             !('correctOption' in data) &&
+             !('correctIndex' in data) &&
+             !('answerKey' in data) &&
+             !('correctAnswer' in data) &&
+             !('mcKey' in data);
+    }
+
+    function isValidAnswerKey(data) {
+      return data.assessmentId is string && data.assessmentId.size() >= 1 && data.assessmentId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.mcKeys is map && data.mcKeys.size() <= 100 &&
+             (!('essayModelGuides' in data) || (data.essayModelGuides is map && data.essayModelGuides.size() <= 50));
+    }
+
+    function isAssessmentOpenForStudent(assessmentId) {
+      return exists(/databases/$(database)/documents/assessments/$(assessmentId)) &&
+             get(/databases/$(database)/documents/assessments/$(assessmentId)).data.published == true &&
+             request.auth.uid in get(/databases/$(database)/documents/assessments/$(assessmentId)).data.allowedUids &&
+             (!('openAt' in get(/databases/$(database)/documents/assessments/$(assessmentId)).data) ||
+              get(/databases/$(database)/documents/assessments/$(assessmentId)).data.openAt == null ||
+              request.time >= get(/databases/$(database)/documents/assessments/$(assessmentId)).data.openAt) &&
+             (!('closeAt' in get(/databases/$(database)/documents/assessments/$(assessmentId)).data) ||
+              get(/databases/$(database)/documents/assessments/$(assessmentId)).data.closeAt == null ||
+              request.time <= get(/databases/$(database)/documents/assessments/$(assessmentId)).data.closeAt);
+    }
+
     function isValidAttempt(data) {
       return data.assessmentId is string && data.assessmentId.size() >= 1 && data.assessmentId.size() <= 128 &&
              data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+             (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120)) &&
              data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
              data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
-             data.answers is map &&
+             data.answers is map && data.answers.size() <= 100 &&
+             (!('essayRubricScores' in data) || (data.essayRubricScores is map && data.essayRubricScores.size() <= 30)) &&
+             (!('essayFeedbacks' in data) || (data.essayFeedbacks is map && data.essayFeedbacks.size() <= 30)) &&
+             (!('mcCorrectCount' in data) || (data.mcCorrectCount is int && data.mcCorrectCount >= 0 && data.mcCorrectCount <= 100)) &&
+             (!('mcTotalQuestions' in data) || (data.mcTotalQuestions is int && data.mcTotalQuestions >= 0 && data.mcTotalQuestions <= 100)) &&
              data.mcAutoScore is int && data.mcAutoScore >= 0 && data.mcAutoScore <= 100 &&
              data.essayScore is int && data.essayScore >= 0 && data.essayScore <= 100 &&
              data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100 &&
-             data.status in ['SUBMITTED', 'GRADED'];
+             (!('scorePublished' in data) || data.scorePublished is bool) &&
+             (!('revisionAllowed' in data) || data.revisionAllowed is bool) &&
+             (!('teacherFeedback' in data) || (data.teacherFeedback is string && data.teacherFeedback.size() <= 2000)) &&
+             data.status in ['DRAFT', 'SUBMITTED', 'NEEDS_REVISION', 'GRADED'];
+    }
+
+    function studentHasZeroScores(data) {
+      return (!('mcCorrectCount' in data) || data.mcCorrectCount == 0) &&
+             (!('mcTotalQuestions' in data) || data.mcTotalQuestions == 0) &&
+             data.mcAutoScore == 0 &&
+             data.essayScore == 0 &&
+             data.totalScore == 0 &&
+             (!('scorePublished' in data) || data.scorePublished == false) &&
+             (!('revisionAllowed' in data) || data.revisionAllowed == false) &&
+             (!('essayRubricScores' in data) || data.essayRubricScores.size() == 0) &&
+             (!('essayFeedbacks' in data) || data.essayFeedbacks.size() == 0) &&
+             (!('teacherFeedback' in data) || data.teacherFeedback == '');
+    }
+
+    function isValidAuditEntry(data) {
+      return data.attemptId is string && data.attemptId.size() >= 1 && data.attemptId.size() <= 160 &&
+             data.assessmentId is string && data.assessmentId.size() >= 1 && data.assessmentId.size() <= 128 &&
+             data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
+             (!('actorName' in data) || (data.actorName is string && data.actorName.size() <= 120)) &&
+             data.actorRole in ['TEACHER', 'STUDENT'] &&
+             data.action in ['DRAFT_SAVED', 'FINAL_SUBMITTED', 'MC_AUTO_GRADED', 'ESSAY_GRADED', 'SCORE_PUBLISHED', 'REVISION_OPENED'] &&
+             (!('details' in data) || (data.details is string && data.details.size() <= 500)) &&
+             data.timestamp is timestamp && data.timestamp <= request.time;
     }
 
     function isValidReflection(data) {
@@ -211,6 +325,86 @@ service cloud.firestore {
              data.synthesisSummary is string && data.synthesisSummary.size() <= 3000 &&
              data.personalReflection is string && data.personalReflection.size() >= 1 && data.personalReflection.size() <= 3000 &&
              data.realActionCommitment is string && data.realActionCommitment.size() >= 1 && data.realActionCommitment.size() <= 2000;
+    }
+
+    function isValidSkillAssessment(data) {
+      return data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+             (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120)) &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             (!('moduleId' in data) || (data.moduleId is string && data.moduleId.size() <= 128)) &&
+             data.inquiryScore is int && data.inquiryScore >= 1 && data.inquiryScore <= 4 &&
+             data.conservationSolutionScore is int && data.conservationSolutionScore >= 1 && data.conservationSolutionScore <= 4 &&
+             data.synthesisConclusionScore is int && data.synthesisConclusionScore >= 1 && data.synthesisConclusionScore <= 4 &&
+             data.totalRawScore is int &&
+             data.totalRawScore == (data.inquiryScore + data.conservationSolutionScore + data.synthesisConclusionScore) &&
+             data.averageScore is number && data.averageScore >= 25.0 && data.averageScore <= 100.0 &&
+             (!('inquiryNote' in data) || (data.inquiryNote is string && data.inquiryNote.size() <= 1000)) &&
+             (!('conservationSolutionNote' in data) || (data.conservationSolutionNote is string && data.conservationSolutionNote.size() <= 1000)) &&
+             (!('synthesisConclusionNote' in data) || (data.synthesisConclusionNote is string && data.synthesisConclusionNote.size() <= 1000)) &&
+             (!('feedback' in data) || (data.feedback is string && data.feedback.size() <= 2000)) &&
+             data.published is bool;
+    }
+
+    function isValidAttitudeObservation(data) {
+      return data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+             (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120)) &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             (!('moduleId' in data) || (data.moduleId is string && data.moduleId.size() <= 128)) &&
+             data.collaborationScore is int && data.collaborationScore >= 1 && data.collaborationScore <= 4 &&
+             data.natureEthicsFaithScore is int && data.natureEthicsFaithScore >= 1 && data.natureEthicsFaithScore <= 4 &&
+             (!('collaborationNote' in data) || (data.collaborationNote is string && data.collaborationNote.size() <= 1000)) &&
+             (!('natureEthicsFaithNote' in data) || (data.natureEthicsFaithNote is string && data.natureEthicsFaithNote.size() <= 1000)) &&
+             (!('observationNote' in data) || (data.observationNote is string && data.observationNote.size() <= 2000)) &&
+             data.published is bool;
+    }
+
+    function isValidDigitalProject(data) {
+      return data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+             (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120)) &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 128 &&
+             data.title is string && data.title.size() <= 200 &&
+             (!('problemStatement' in data) || (data.problemStatement is string && data.problemStatement.size() <= 3000)) &&
+             (!('claimText' in data) || (data.claimText is string && data.claimText.size() <= 2000)) &&
+             (!('evidenceText' in data) || (data.evidenceText is string && data.evidenceText.size() <= 3000)) &&
+             (!('reasoningText' in data) || (data.reasoningText is string && data.reasoningText.size() <= 3000)) &&
+             (!('callToAction' in data) || (data.callToAction is string && data.callToAction.size() <= 1500)) &&
+             (!('captionText' in data) || (data.captionText is string && data.captionText.size() <= 2000)) &&
+             (!('mediaType' in data) || (data.mediaType is string && data.mediaType.size() <= 60)) &&
+             (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 400)) &&
+             (!('externalLink' in data) || (data.externalLink is string && data.externalLink.size() <= 500)) &&
+             (!('referenceSources' in data) || (data.referenceSources is string && data.referenceSources.size() <= 3000)) &&
+             data.status in ['DRAFT', 'SUBMITTED', 'NEEDS_REVISION', 'GRADED'] &&
+             (!('score' in data) || data.score == null || (data.score is int && data.score >= 0 && data.score <= 100)) &&
+             data.scorePublished is bool &&
+             (!('teacherFeedback' in data) || (data.teacherFeedback is string && data.teacherFeedback.size() <= 2000)) &&
+             (!('revisionHistory' in data) || (data.revisionHistory is list && data.revisionHistory.size() <= 25));
+    }
+
+    function isValidGradeWeightConfig(data) {
+      return data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 128 &&
+             data.isConfigured is bool &&
+             data.knowledgeWeightPercent is int && data.knowledgeWeightPercent >= 0 && data.knowledgeWeightPercent <= 100 &&
+             data.skillWeightPercent is int && data.skillWeightPercent >= 0 && data.skillWeightPercent <= 100 &&
+             data.projectWeightPercent is int && data.projectWeightPercent >= 0 && data.projectWeightPercent <= 100 &&
+             data.attitudeWeightPercent is int && data.attitudeWeightPercent >= 0 && data.attitudeWeightPercent <= 100 &&
+             (!data.isConfigured ||
+              (data.knowledgeWeightPercent + data.skillWeightPercent + data.projectWeightPercent + data.attitudeWeightPercent) == 100);
+    }
+
+    function isValidGradeRecord(data) {
+      return data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 128 &&
+             data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 128 &&
+             (!('finalNumericGrade' in data) || data.finalNumericGrade == null || (data.finalNumericGrade is number && data.finalNumericGrade >= 0.0 && data.finalNumericGrade <= 100.0)) &&
+             (!('predicate' in data) || (data.predicate is string && data.predicate.size() <= 120)) &&
+             (!('teacherNote' in data) || (data.teacherNote is string && data.teacherNote.size() <= 2000));
     }
 
     // --- COLLECTIONS ---
@@ -417,6 +611,18 @@ service cloud.firestore {
                            existing().teacherId == request.auth.uid;
         }
       }
+
+      match /audit_logs/{logId} {
+        allow get, list: if isApprovedTeacher() && isValidId(classId) &&
+                              isClassTeacher(classId, request.auth.uid);
+        allow create: if isApprovedTeacher() && isValidId(classId) && isValidId(logId) &&
+                         isClassTeacher(classId, request.auth.uid) &&
+                         isValidClassAuditEntry(incoming()) &&
+                         incoming().classId == classId &&
+                         incoming().actorId == request.auth.uid &&
+                         incoming().actorRole == 'TEACHER';
+        allow update, delete: if false;
+      }
     }
 
     // 4. Modules & Contents (akses dibatasi ke pengguna disetujui & tercantum dalam allowedUids)
@@ -491,19 +697,21 @@ service cloud.firestore {
 
     // 5. PBL Progress (murid tidak bisa self-approve fase; guru dapat meninjau/menyetujui/revisi)
     match /pbl_progress/{progressId} {
-      allow get: if isSignedIn() && isValidId(progressId) &&
+      allow get: if isApprovedUser() && isValidId(progressId) &&
                     (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow list: if isSignedIn() &&
+      allow list: if isApprovedUser() &&
                      (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
       allow create: if isApprovedUser() &&
                        isValidId(progressId) &&
                        isValidPblProgress(incoming()) &&
+                       isClassTeacher(incoming().classId, incoming().teacherId) &&
                        incoming().keys().hasAll(['studentId', 'teacherId', 'classId', 'moduleId', 'currentPhase', 'phaseStatuses', 'completionPercent', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['studentId', 'teacherId', 'classId', 'moduleId', 'studentName', 'groupId', 'groupName', 'currentPhase', 'phaseStatuses', 'completionPercent', 'teacherComment', 'createdAt', 'updatedAt']) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        (
                          (incoming().studentId == request.auth.uid &&
+                          isStudentMemberOfClass(incoming().classId, request.auth.uid) &&
                           !('teacherComment' in incoming()) &&
                           studentDoesNotSelfApprove({}, incoming().phaseStatuses)) ||
                          (isApprovedTeacher() && incoming().teacherId == request.auth.uid)
@@ -530,14 +738,16 @@ service cloud.firestore {
 
     // 6. Activity Submissions (E-LKM, CER Etnosains & Konservasi, Dataset Fase 3, Proyek & Evaluasi)
     match /submissions/{submissionId} {
-      allow get: if isSignedIn() && isValidId(submissionId) &&
+      allow get: if isApprovedUser() && isValidId(submissionId) &&
                     (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow list: if isSignedIn() &&
+      allow list: if isApprovedUser() &&
                      (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
       allow create: if isApprovedUser() &&
                        isValidId(submissionId) &&
                        isValidSubmission(incoming()) &&
                        incoming().studentId == request.auth.uid &&
+                       isClassTeacher(incoming().classId, incoming().teacherId) &&
+                       isStudentMemberOfClass(incoming().classId, request.auth.uid) &&
                        incoming().status in ['DRAFT', 'SUBMITTED'] &&
                        !('teacherFeedback' in incoming()) &&
                        incoming().keys().hasAll(['studentId', 'teacherId', 'classId', 'moduleId', 'phaseType', 'activityId', 'title', 'contentSummary', 'status', 'createdAt', 'updatedAt']) &&
@@ -567,99 +777,311 @@ service cloud.firestore {
 
     // 7. Assessments & Questions (tanpa kunci jawaban!)
     match /assessments/{assessmentId} {
-      allow get: if isSignedIn() && isValidId(assessmentId) && request.auth.uid in existing().allowedUids;
-      allow list: if isSignedIn() && request.auth.uid in existing().allowedUids;
-      allow write: if false;
+      allow get: if isApprovedUser() && isValidId(assessmentId) &&
+                    (existing().teacherId == request.auth.uid || request.auth.uid in existing().allowedUids);
+      allow list: if isApprovedUser() &&
+                     (existing().teacherId == request.auth.uid || request.auth.uid in existing().allowedUids);
+      allow create: if isApprovedTeacher() &&
+                       isValidId(assessmentId) &&
+                       isValidAssessment(incoming()) &&
+                       incoming().teacherId == request.auth.uid &&
+                       isClassTeacher(incoming().classId, request.auth.uid) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isApprovedTeacher() &&
+                       isValidId(assessmentId) &&
+                       isValidAssessment(incoming()) &&
+                       existing().teacherId == request.auth.uid &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().classId == existing().classId &&
+                       incoming().moduleId == existing().moduleId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow delete: if false;
 
       match /questions/{questionId} {
-        allow get: if isSignedIn() && isValidId(assessmentId) && isValidId(questionId) &&
-                      request.auth.uid in existing().allowedUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().allowedUids;
-        allow write: if false;
+        allow get: if isApprovedUser() && isValidId(assessmentId) && isValidId(questionId) &&
+                      (existing().teacherId == request.auth.uid || request.auth.uid in existing().allowedUids);
+        allow list: if isApprovedUser() &&
+                       (existing().teacherId == request.auth.uid || request.auth.uid in existing().allowedUids);
+        allow create: if isApprovedTeacher() &&
+                         isValidId(assessmentId) && isValidId(questionId) &&
+                         isValidQuestion(incoming()) &&
+                         incoming().assessmentId == assessmentId &&
+                         incoming().teacherId == request.auth.uid &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+        allow update: if isApprovedTeacher() &&
+                         isValidId(assessmentId) && isValidId(questionId) &&
+                         isValidQuestion(incoming()) &&
+                         existing().teacherId == request.auth.uid &&
+                         incoming().assessmentId == existing().assessmentId &&
+                         incoming().teacherId == existing().teacherId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+        allow delete: if isApprovedTeacher() &&
+                         isValidId(assessmentId) && isValidId(questionId) &&
+                         existing().teacherId == request.auth.uid;
       }
     }
 
     // 8. Assessment Answer Keys (KHUSUS GURU — murid dilarang membaca/menulis)
     match /assessment_answer_keys/{assessmentId} {
-      allow get, list: if isSignedIn() && existing().teacherId == request.auth.uid && isApprovedTeacher();
-      allow create, update: if isSignedIn() && isValidId(assessmentId) &&
-                               incoming().teacherId == request.auth.uid && isApprovedTeacher();
+      allow get, list: if isApprovedTeacher() && existing().teacherId == request.auth.uid;
+      allow create: if isApprovedTeacher() &&
+                       isValidId(assessmentId) &&
+                       isValidAnswerKey(incoming()) &&
+                       incoming().assessmentId == assessmentId &&
+                       incoming().teacherId == request.auth.uid &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isApprovedTeacher() &&
+                       isValidId(assessmentId) &&
+                       isValidAnswerKey(incoming()) &&
+                       existing().teacherId == request.auth.uid &&
+                       incoming().assessmentId == existing().assessmentId &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
       allow delete: if false;
     }
 
-    // 9. Assessment Attempts
+    // 9. Assessment Attempts (1 dokumen per murid per asesmen: ${studentId}_${assessmentId})
     match /assessment_attempts/{attemptId} {
-      allow get: if isSignedIn() && isValidId(attemptId) &&
+      allow get: if isApprovedUser() && isValidId(attemptId) &&
                     (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow list: if isSignedIn() &&
+      allow list: if isApprovedUser() &&
                      (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow create: if isSignedIn() &&
+      allow create: if isApprovedUser() &&
                        isValidId(attemptId) &&
                        isValidAttempt(incoming()) &&
                        incoming().studentId == request.auth.uid &&
-                       incoming().status == 'SUBMITTED' &&
-                       incoming().mcAutoScore == 0 &&
-                       incoming().essayScore == 0 &&
-                       incoming().totalScore == 0 &&
+                       attemptId == request.auth.uid + '_' + incoming().assessmentId &&
+                       incoming().status in ['DRAFT', 'SUBMITTED'] &&
+                       studentHasZeroScores(incoming()) &&
+                       isAssessmentOpenForStudent(incoming().assessmentId) &&
+                       incoming().teacherId == get(/databases/$(database)/documents/assessments/$(incoming().assessmentId)).data.teacherId &&
+                       incoming().classId == get(/databases/$(database)/documents/assessments/$(incoming().assessmentId)).data.classId &&
+                       isStudentMemberOfClass(incoming().classId, request.auth.uid) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
-                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
-      allow update: if isSignedIn() &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (incoming().status == 'DRAFT' ||
+                        (incoming().submittedAt is timestamp && incoming().submittedAt <= request.time));
+      allow update: if isApprovedUser() &&
                        isValidId(attemptId) &&
                        isValidAttempt(incoming()) &&
-                       existing().status != 'GRADED' &&
-                       existing().teacherId == request.auth.uid &&
-                       isApprovedTeacher() &&
                        incoming().studentId == existing().studentId &&
+                       incoming().assessmentId == existing().assessmentId &&
                        incoming().teacherId == existing().teacherId &&
+                       incoming().classId == existing().classId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['mcAutoScore', 'essayScore', 'totalScore', 'status', 'updatedAt']);
+                       (
+                         (existing().studentId == request.auth.uid &&
+                          (existing().status == 'DRAFT' ||
+                           (existing().status == 'NEEDS_REVISION' && existing().revisionAllowed == true)) &&
+                          (incoming().status in ['DRAFT', 'SUBMITTED'] ||
+                           (existing().status == 'NEEDS_REVISION' && incoming().status == 'NEEDS_REVISION')) &&
+                          (isAssessmentOpenForStudent(incoming().assessmentId) ||
+                           (existing().status == 'NEEDS_REVISION' && existing().revisionAllowed == true)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['answers', 'studentName', 'status', 'submittedAt', 'updatedAt']) &&
+                          (incoming().status != 'SUBMITTED' ||
+                           (incoming().submittedAt is timestamp && incoming().submittedAt <= request.time))) ||
+                         (existing().teacherId == request.auth.uid &&
+                          isApprovedTeacher() &&
+                          incoming().answers == existing().answers &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['essayRubricScores', 'essayFeedbacks', 'mcCorrectCount', 'mcTotalQuestions', 'mcAutoScore', 'essayScore', 'totalScore', 'scorePublished', 'revisionAllowed', 'teacherFeedback', 'status', 'gradedAt', 'publishedAt', 'updatedAt']))
+                       );
       allow delete: if false;
+
+      match /audit_logs/{logId} {
+        allow get, list: if isApprovedUser() && isValidId(attemptId) &&
+                           (get(/databases/$(database)/documents/assessment_attempts/$(attemptId)).data.studentId == request.auth.uid ||
+                            get(/databases/$(database)/documents/assessment_attempts/$(attemptId)).data.teacherId == request.auth.uid);
+        allow create: if isApprovedUser() && isValidId(attemptId) && isValidId(logId) &&
+                         isValidAuditEntry(incoming()) &&
+                         incoming().attemptId == attemptId &&
+                         incoming().assessmentId == get(/databases/$(database)/documents/assessment_attempts/$(attemptId)).data.assessmentId &&
+                         incoming().actorId == request.auth.uid &&
+                         (
+                           (get(/databases/$(database)/documents/assessment_attempts/$(attemptId)).data.studentId == request.auth.uid &&
+                            incoming().actorRole == 'STUDENT' &&
+                            incoming().action in ['DRAFT_SAVED', 'FINAL_SUBMITTED']) ||
+                           (isApprovedTeacher() &&
+                            get(/databases/$(database)/documents/assessment_attempts/$(attemptId)).data.teacherId == request.auth.uid &&
+                            incoming().actorRole == 'TEACHER' &&
+                            incoming().action in ['MC_AUTO_GRADED', 'ESSAY_GRADED', 'SCORE_PUBLISHED', 'REVISION_OPENED'])
+                         );
+        allow update, delete: if false;
+      }
     }
 
-    // 10. Skill Assessments, Attitude Observations & Grades (hanya guru yang boleh menulis)
+    // 10. Skill Assessments, Attitude Observations, Digital Campaign Projects, Grade Configs & Grades
     match /skill_assessments/{skillId} {
-      allow get: if isSignedIn() && isValidId(skillId) &&
-                    (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow list: if isSignedIn() &&
-                     (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow create, update: if isSignedIn() && isValidId(skillId) &&
-                               incoming().teacherId == request.auth.uid && isApprovedTeacher();
+      allow get: if isApprovedUser() && isValidId(skillId) &&
+                    (existing().teacherId == request.auth.uid ||
+                     (existing().studentId == request.auth.uid && existing().published == true));
+      allow list: if isApprovedUser() &&
+                     (existing().teacherId == request.auth.uid ||
+                      (existing().studentId == request.auth.uid && existing().published == true));
+      allow create: if isApprovedTeacher() && isValidId(skillId) &&
+                       incoming().teacherId == request.auth.uid &&
+                       isClassTeacher(incoming().classId, request.auth.uid) &&
+                       isStudentMemberOfClass(incoming().classId, incoming().studentId) &&
+                       isValidSkillAssessment(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isApprovedTeacher() && isValidId(skillId) &&
+                       existing().teacherId == request.auth.uid &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().classId == existing().classId &&
+                       isValidSkillAssessment(incoming()) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow delete: if false;
     }
 
     match /attitude_observations/{obsId} {
-      allow get: if isSignedIn() && isValidId(obsId) &&
+      // Murid HANYA boleh membaca observasi sikap setelah dipublikasikan guru (published == true)
+      allow get: if isApprovedUser() && isValidId(obsId) &&
+                    (existing().teacherId == request.auth.uid ||
+                     (existing().studentId == request.auth.uid && existing().published == true));
+      allow list: if isApprovedUser() &&
+                     (existing().teacherId == request.auth.uid ||
+                      (existing().studentId == request.auth.uid && existing().published == true));
+      allow create: if isApprovedTeacher() && isValidId(obsId) &&
+                       incoming().teacherId == request.auth.uid &&
+                       isClassTeacher(incoming().classId, request.auth.uid) &&
+                       isStudentMemberOfClass(incoming().classId, incoming().studentId) &&
+                       isValidAttitudeObservation(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isApprovedTeacher() && isValidId(obsId) &&
+                       existing().teacherId == request.auth.uid &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().classId == existing().classId &&
+                       isValidAttitudeObservation(incoming()) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow delete: if false;
+    }
+
+    match /digital_projects/{projectId} {
+      allow get: if isApprovedUser() && isValidId(projectId) &&
                     (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow list: if isSignedIn() &&
+      allow list: if isApprovedUser() &&
                      (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow create, update: if isSignedIn() && isValidId(obsId) &&
-                               incoming().teacherId == request.auth.uid && isApprovedTeacher();
+      allow create: if isApprovedUser() && isValidId(projectId) &&
+                       isValidDigitalProject(incoming()) &&
+                       incoming().studentId == request.auth.uid &&
+                       isClassTeacher(incoming().classId, incoming().teacherId) &&
+                       isStudentMemberOfClass(incoming().classId, request.auth.uid) &&
+                       incoming().status in ['DRAFT', 'SUBMITTED'] &&
+                       (!('score' in incoming()) || incoming().score == null) &&
+                       incoming().scorePublished == false &&
+                       (!('teacherFeedback' in incoming()) || incoming().teacherFeedback == '') &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isApprovedUser() && isValidId(projectId) &&
+                       isValidDigitalProject(incoming()) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().classId == existing().classId &&
+                       incoming().moduleId == existing().moduleId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         (existing().studentId == request.auth.uid &&
+                          existing().status in ['DRAFT', 'NEEDS_REVISION'] &&
+                          incoming().status in ['DRAFT', 'SUBMITTED'] &&
+                          incoming().score == existing().score &&
+                          incoming().scorePublished == existing().scorePublished &&
+                          incoming().teacherFeedback == existing().teacherFeedback) ||
+                         (isApprovedTeacher() &&
+                          existing().teacherId == request.auth.uid &&
+                          incoming().status in ['NEEDS_REVISION', 'GRADED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'score', 'scorePublished', 'teacherFeedback', 'revisionHistory', 'updatedAt']))
+                       );
+      allow delete: if false;
+    }
+
+    match /grade_configs/{classId} {
+      allow get: if isApprovedUser() &&
+                    isValidId(classId) &&
+                    exists(/databases/$(database)/documents/classes/$(classId)) &&
+                    (get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == request.auth.uid ||
+                     request.auth.uid in get(/databases/$(database)/documents/classes/$(classId)).data.studentUids);
+      allow list: if isApprovedTeacher() && existing().teacherId == request.auth.uid;
+      allow create: if isApprovedTeacher() &&
+                       isValidId(classId) &&
+                       isValidGradeWeightConfig(incoming()) &&
+                       incoming().classId == classId &&
+                       incoming().teacherId == request.auth.uid &&
+                       exists(/databases/$(database)/documents/classes/$(classId)) &&
+                       get(/databases/$(database)/documents/classes/$(classId)).data.teacherId == request.auth.uid &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isApprovedTeacher() &&
+                       isValidId(classId) &&
+                       isValidGradeWeightConfig(incoming()) &&
+                       existing().teacherId == request.auth.uid &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().classId == existing().classId &&
+                       incoming().moduleId == existing().moduleId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['isConfigured', 'knowledgeWeightPercent', 'skillWeightPercent', 'projectWeightPercent', 'attitudeWeightPercent', 'updatedAt']);
+      allow delete: if false;
     }
 
     match /grades/{gradeId} {
-      allow get: if isSignedIn() && isValidId(gradeId) &&
+      allow get: if isApprovedUser() && isValidId(gradeId) &&
                     (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow list: if isSignedIn() &&
+      allow list: if isApprovedUser() &&
                      (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow create, update: if isSignedIn() && isValidId(gradeId) &&
-                               incoming().teacherId == request.auth.uid && isApprovedTeacher();
+      allow create: if isApprovedTeacher() && isValidId(gradeId) &&
+                       incoming().teacherId == request.auth.uid &&
+                       isClassTeacher(incoming().classId, request.auth.uid) &&
+                       isStudentMemberOfClass(incoming().classId, incoming().studentId) &&
+                       isValidGradeRecord(incoming()) &&
+                       (!('updatedAt' in incoming()) || (incoming().updatedAt is timestamp && incoming().updatedAt <= request.time));
+      allow update: if isApprovedTeacher() && isValidId(gradeId) &&
+                       existing().teacherId == request.auth.uid &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().classId == existing().classId &&
+                       incoming().moduleId == existing().moduleId &&
+                       isValidGradeRecord(incoming()) &&
+                       (!('updatedAt' in incoming()) || (incoming().updatedAt is timestamp && incoming().updatedAt <= request.time));
+      allow delete: if false;
     }
 
-    // 11. Student Reflections (Fase 5 PBL)
+    // 11. Student Reflections (Fase 5 PBL & Tahap 7 Refleksi Individu)
     match /reflections/{reflectionId} {
-      allow get: if isSignedIn() && isValidId(reflectionId) &&
+      allow get: if isApprovedUser() && isValidId(reflectionId) &&
                     (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow list: if isSignedIn() &&
+      allow list: if isApprovedUser() &&
                      (existing().studentId == request.auth.uid || existing().teacherId == request.auth.uid);
-      allow create: if isSignedIn() &&
+      allow create: if isApprovedUser() &&
                        isValidId(reflectionId) &&
                        isValidReflection(incoming()) &&
                        incoming().studentId == request.auth.uid &&
+                       isClassTeacher(incoming().classId, incoming().teacherId) &&
+                       isStudentMemberOfClass(incoming().classId, request.auth.uid) &&
                        incoming().keys().hasAll(['studentId', 'teacherId', 'classId', 'moduleId', 'synthesisSummary', 'personalReflection', 'realActionCommitment', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['studentId', 'teacherId', 'classId', 'moduleId', 'synthesisSummary', 'personalReflection', 'realActionCommitment', 'createdAt', 'updatedAt']) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
-      allow update, delete: if false;
+      allow update: if isApprovedUser() &&
+                       isValidId(reflectionId) &&
+                       isValidReflection(incoming()) &&
+                       existing().studentId == request.auth.uid &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().teacherId == existing().teacherId &&
+                       incoming().classId == existing().classId &&
+                       incoming().moduleId == existing().moduleId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['synthesisSummary', 'personalReflection', 'realActionCommitment', 'updatedAt']);
+      allow delete: if false;
     }
   }
 }

@@ -61,6 +61,7 @@ fun PblPhase4PresentationSection(
     isBusy: Boolean,
     isTeacherPreview: Boolean,
     onUploadAttachment: (activityId: String, bytes: ByteArray, fileName: String, contentType: String) -> Unit,
+    onUploadRejected: (reason: String) -> Unit = {},
     onSaveOrSubmitDualCer: (
         cer1Claim: String,
         cer1Evidence: String,
@@ -127,17 +128,33 @@ fun PblPhase4PresentationSection(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            if (bytes != null && bytes.isNotEmpty()) {
-                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                val ext = if (mime.contains("png")) "png" else "jpg"
-                onUploadAttachment(
-                    activeActivityId,
-                    bytes,
-                    "${activeActivityId}.$ext",
-                    mime
-                )
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes == null || bytes.isEmpty()) {
+                onUploadRejected("Berkas gambar tidak dapat dibaca atau berukuran kosong.")
+                return@rememberLauncherForActivityResult
             }
+            if (bytes.size > 5 * 1024 * 1024) {
+                onUploadRejected("Ukuran gambar lampiran melebihi batas 5 MB. Kompres gambar lalu unggah ulang.")
+                return@rememberLauncherForActivityResult
+            }
+            val mime = (context.contentResolver.getType(uri) ?: "image/jpeg").lowercase()
+            if (!mime.startsWith("image/")) {
+                onUploadRejected("Format berkas tidak didukung. Pilih gambar JPG, PNG, atau WebP.")
+                return@rememberLauncherForActivityResult
+            }
+            val ext = when {
+                mime.contains("png") -> "png"
+                mime.contains("webp") -> "webp"
+                else -> "jpg"
+            }
+            onUploadAttachment(
+                activeActivityId,
+                bytes,
+                "${activeActivityId}.$ext",
+                mime
+            )
         }
     }
 

@@ -211,11 +211,20 @@ class ModuleViewModel @Inject constructor(
         )
 
         viewModelScope.launch {
+            val pdfCacheDir = File(cacheDir, "licensed_pdfs")
             val safeKey = "${allowed.classId}_${allowed.storagePath.hashCode().toUInt()}"
-            val targetFile = File(cacheDir, "licensed_pdfs/$safeKey.pdf")
+            val targetFile = File(pdfCacheDir, "$safeKey.pdf")
             val fileToOpen: File = if (targetFile.exists() && targetFile.length() > 0L) {
                 targetFile
             } else {
+                val spaceError = withContext(Dispatchers.IO) {
+                    evictStaleCachedPdfsIfNeeded(pdfCacheDir, keepFileName = targetFile.name)
+                    evaluateFreeSpaceForPdf(cacheDir.usableSpace)
+                }
+                if (spaceError != null) {
+                    _pdfViewerState.value = PdfViewerUiState.Error(spaceError)
+                    return@launch
+                }
                 val downloadResult = storageRepository.downloadLicensedPdfToCache(
                     storagePath = allowed.storagePath,
                     destinationFile = targetFile,
@@ -229,7 +238,7 @@ class ModuleViewModel @Inject constructor(
                 downloadResult.getOrElse { err ->
                     _pdfViewerState.value = PdfViewerUiState.Error(
                         "Gagal mengunduh PDF berizin (${allowed.storagePath}): " +
-                            "${err.localizedMessage ?: "Dokumen belum diunggah di Firebase Storage."}"
+                            "${err.localizedMessage ?: "Periksa koneksi internet atau status dokumen di Firebase Storage."}"
                     )
                     return@launch
                 }
@@ -361,6 +370,34 @@ class ModuleViewModel @Inject constructor(
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
             PdfRenderer(fd).use { renderer ->
                 return renderer.pageCount
+            }
+        }
+    }
+
+    companion object {
+        const val MIN_FREE_BYTES_FOR_PDF: Long = 15L * 1024L * 1024L
+
+        fun evaluateFreeSpaceForPdf(usableBytes: Long): String? {
+            return if (usableBytes in 0L until MIN_FREE_BYTES_FOR_PDF) {
+                val freeMb = usableBytes / (1024L * 1024L)
+                "Ruang penyimpanan perangkat hampir penuh (${freeMb} MB tersisa). Kosongkan minimal 15 MB untuk mengunduh PDF modul."
+            } else {
+                null
+            }
+        }
+
+        fun evictStaleCachedPdfsIfNeeded(
+            pdfCacheDir: File,
+            keepFileName: String,
+            maxAgeMillis: Long = 7L * 24L * 60L * 60L * 1000L,
+            nowMillis: Long = System.currentTimeMillis()
+        ) {
+            if (!pdfCacheDir.exists()) return
+            val files = pdfCacheDir.listFiles()?.filter { it.isFile && it.name.endsWith(".pdf") }.orEmpty()
+            files.forEach { file ->
+                if (file.name != keepFileName && (nowMillis - file.lastModified()) > maxAgeMillis) {
+                    file.delete()
+                }
             }
         }
     }

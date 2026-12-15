@@ -14,6 +14,9 @@ import com.example.domain.repository.AuthSessionState
 import com.example.domain.repository.UserProfileLookup
 import com.example.domain.repository.UserRepository
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -86,6 +89,12 @@ class FirebaseAuthRepository @Inject constructor(
         val path = "${FirestoreCollections.USERS}/$uid"
         return userRepository.observeUserProfile(uid)
             .map { lookup ->
+                val tokenCheck = runCatching { firebaseUser.getIdToken(false).await() }
+                val tokenErr = tokenCheck.exceptionOrNull()
+                if (tokenErr != null && isTokenExpiredError(tokenErr)) {
+                    auth.signOut()
+                    return@map AuthSessionState.Unauthenticated
+                }
                 evaluateUserAccess(
                     uid = uid,
                     email = email,
@@ -101,6 +110,15 @@ class FirebaseAuthRepository @Inject constructor(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val rootError = firestoreError ?: error
+                if (isTokenExpiredError(rootError)) {
+                    auth.signOut()
+                    emit(
+                        AuthSessionState.Error(
+                            "Sesi login Google Anda telah kedaluwarsa atau dicabut. Silakan keluar dan masuk kembali."
+                        )
+                    )
+                    return@catch
+                }
                 if (auth.currentUser?.uid == uid) {
                     handleFirestoreError(rootError, OperationType.GET, path)
                 }
@@ -133,6 +151,15 @@ class FirebaseAuthRepository @Inject constructor(
         if (firebaseUser == null) {
             Result.success(AuthSessionState.Unauthenticated)
         } else {
+            val tokenRefresh = runCatching { firebaseUser.getIdToken(true).await() }
+            val tokenErr = tokenRefresh.exceptionOrNull()
+            if (tokenErr != null && isTokenExpiredError(tokenErr)) {
+                auth.signOut()
+                refreshTrigger.tryEmit(Unit)
+                return Result.failure(
+                    IllegalStateException("Sesi login Google telah kedaluwarsa. Silakan masuk kembali.")
+                )
+            }
             val state = verifyCurrentUserOnce(firebaseUser)
             refreshTrigger.tryEmit(Unit)
             Result.success(state)
@@ -140,6 +167,10 @@ class FirebaseAuthRepository @Inject constructor(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        if (isTokenExpiredError(e)) {
+            auth.signOut()
+            refreshTrigger.tryEmit(Unit)
+        }
         Result.failure(e)
     }
 
@@ -186,9 +217,14 @@ class FirebaseAuthRepository @Inject constructor(
                 )
             },
             onFailure = { error ->
-                AuthSessionState.Error(
-                    error.localizedMessage ?: "Gagal membaca profil pengguna dari Firestore."
-                )
+                if (isTokenExpiredError(error)) {
+                    auth.signOut()
+                    AuthSessionState.Unauthenticated
+                } else {
+                    AuthSessionState.Error(
+                        error.localizedMessage ?: "Gagal membaca profil pengguna dari Firestore."
+                    )
+                }
             }
         )
     }
@@ -260,6 +296,29 @@ class FirebaseAuthRepository @Inject constructor(
                         )
 
                         else -> AuthSessionState.Authenticated(user)
+                    }
+                }
+            }
+        }
+
+        fun isTokenExpiredError(error: Throwable): Boolean {
+            return generateSequence(error) { it.cause }.any { err ->
+                when (err) {
+                    is FirebaseAuthInvalidUserException,
+                    is FirebaseAuthInvalidCredentialsException -> true
+                    is FirebaseAuthException -> err.errorCode in setOf(
+                        "ERROR_USER_TOKEN_EXPIRED",
+                        "ERROR_USER_DISABLED",
+                        "ERROR_USER_NOT_FOUND",
+                        "ERROR_INVALID_USER_TOKEN",
+                        "ERROR_TOKEN_REFRESH_FAILED"
+                    )
+                    is FirebaseFirestoreException -> err.code == FirebaseFirestoreException.Code.UNAUTHENTICATED
+                    else -> {
+                        val msg = err.message.orEmpty().lowercase()
+                        msg.contains("token expired") ||
+                            msg.contains("user token has expired") ||
+                            msg.contains("unauthenticated")
                     }
                 }
             }

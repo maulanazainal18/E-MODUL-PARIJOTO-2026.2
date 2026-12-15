@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +68,7 @@ fun PblLearningFlowScreen(
     val selectedPhaseType by viewModel.selectedPhase.collectAsStateWithLifecycle()
     val actionMessage by viewModel.actionMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val pendingSyncCount by viewModel.pendingSyncCount.collectAsStateWithLifecycle()
     val uploadedPaths by viewModel.uploadedEvidenceByActivity.collectAsStateWithLifecycle()
 
     var teacherModeTab by remember(user.id) { mutableIntStateOf(0) }
@@ -143,6 +145,40 @@ fun PblLearningFlowScreen(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Tutup pesan"
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!isTeacher && pendingSyncCount > 0) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pbl_pending_sync_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$pendingSyncCount draf E-LKM tersimpan lokal menunggu sinkronisasi ke guru.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { viewModel.syncPendingDrafts() },
+                                    enabled = !isBusy,
+                                    modifier = Modifier.testTag("pbl_sync_pending_button")
+                                ) {
+                                    Text("Sinkronkan")
                                 }
                             }
                         }
@@ -440,6 +476,7 @@ fun PblLearningFlowScreen(
                                                 contentType = mime
                                             )
                                         },
+                                        onUploadRejected = viewModel::reportUploadRejected,
                                         onSaveOrSubmitDualCer = { c1, e1, r1, p1, c2, e2, r2, p2, link, notes, submit ->
                                             viewModel.savePhase4DualCer(
                                                 user = user,
